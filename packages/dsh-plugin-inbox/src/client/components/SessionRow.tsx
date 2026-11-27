@@ -23,7 +23,6 @@ export interface SessionRowProps {
   readonly contextMenu: ContextMenuBindings
   readonly clockLabel: (at: number) => string
   readonly renderFactorySlot: (name: string, props: Record<string, unknown>) => ReactNode
-  readonly renderSlot: (name: string, owner: Record<string, unknown>) => ReactNode
   readonly snippet?: string | null
 }
 
@@ -117,7 +116,6 @@ export function SessionRow(props: SessionRowProps) {
   const resting = (
     <span className="dsh-inbox-resting">
       {showStatus ? status : restingTime(row, now, t, clockLabel)}
-      {props.renderSlot("sidebar.session.row.trailing", { sessionId: row.id })}
     </span>
   )
 

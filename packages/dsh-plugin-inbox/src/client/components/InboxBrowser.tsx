@@ -143,7 +143,6 @@ export function InboxBrowser(props: InboxBrowserProps) {
     contextMenu,
     clockLabel: props.clockLabel,
     renderFactorySlot: props.renderFactorySlot,
-    renderSlot: props.renderSlot,
   }
   const card = (row: InboxRow): ReactNode => (
     <SessionRow
