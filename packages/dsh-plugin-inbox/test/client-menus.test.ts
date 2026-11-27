@@ -65,18 +65,22 @@ describe("inbox menus", () => {
     expect(await ids(h, "a")).toEqual(["settle", "snooze"])
   })
 
-  it("offers to unsettle a settled session and to wake a snoozed or woken one", async () => {
+  it("offers to unsettle a settled session and to wake a snoozed one", async () => {
     const h = harness()
     expect(await ids(h, "d")).toEqual(["unsettle", "snooze"])
     expect(await ids(h, "s")).toEqual(["settle", "wake"])
-    expect(await ids(h, "w")).toEqual(["settle", "wake"])
   })
 
-  it("offers no snooze while the session waits for you", async () => {
+  it("treats a session that already woke as an active one", async () => {
+    const h = harness()
+    expect(await ids(h, "w")).toEqual(["settle", "snooze"])
+  })
+
+  it("offers neither settle nor snooze while the session waits for you", async () => {
     const h = harness()
     const waiting = { ...row("q", "active"), status: { kind: "question" as const } }
     h.view.set({ ...VIEW, sections: { ...VIEW.sections, active: [waiting] } })
-    expect(await ids(h, "q")).toEqual(["settle"])
+    expect(await ids(h, "q")).toEqual([])
   })
 
   it("adds nothing outside the inbox view or for an unknown session", async () => {

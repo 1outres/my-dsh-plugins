@@ -29,7 +29,9 @@ export function statusLabel(status: RowStatus, now: number, t: Translate): strin
         ? t("status.working")
         : `${t("status.working")} ${elapsedLabel(status.since, now, t)}`
     case "subagents":
-      return t("status.subagents", { n: status.count })
+      return t(status.count === 1 ? "status.subagents.one" : "status.subagents.other", {
+        n: status.count,
+      })
     case "failed":
       return t("status.failed")
     case "done":

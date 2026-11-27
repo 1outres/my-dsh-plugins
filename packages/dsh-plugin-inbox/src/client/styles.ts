@@ -123,7 +123,27 @@ export const INBOX_CSS = `
 .dsh-inbox-icon-button {
   width: 24px;
   height: 24px;
+  margin: -2px;
   border-radius: var(--dsw-radius-xs);
+}
+
+.dsh-inbox-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.dsh-inbox-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
 }
 
 .dsh-inbox-icon-button:focus-visible,
@@ -265,7 +285,7 @@ export const INBOX_CSS = `
   height: 32px;
 }
 
-.dsh-inbox-line[data-snippet] {
+.dsh-inbox-line[data-detail] {
   height: auto;
   min-height: 32px;
   padding-top: 4px;
@@ -332,7 +352,7 @@ export const INBOX_CSS = `
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: 10px;
   line-height: 16px;
   font-variant-numeric: tabular-nums;
   color: var(--dsw-alias-label-tertiary);
@@ -342,19 +362,18 @@ export const INBOX_CSS = `
   flex: none;
   display: none;
   align-items: center;
-  gap: 4px;
-  margin-right: -4px;
+  gap: 8px;
 }
 
 @media (hover: hover) {
   .dsh-inbox-row:hover .dsh-inbox-actions,
-  .dsh-inbox-row:focus-within .dsh-inbox-actions,
+  html[data-input-modality="keyboard"] .dsh-inbox-row:focus-within .dsh-inbox-actions,
   .dsh-inbox-row[data-menu-open] .dsh-inbox-actions {
     display: inline-flex;
   }
 
   .dsh-inbox-row:hover .dsh-inbox-resting,
-  .dsh-inbox-row:focus-within .dsh-inbox-resting,
+  html[data-input-modality="keyboard"] .dsh-inbox-row:focus-within .dsh-inbox-resting,
   .dsh-inbox-row[data-menu-open] .dsh-inbox-resting {
     display: none;
   }
@@ -365,7 +384,8 @@ export const INBOX_CSS = `
     display: inline-flex;
   }
 
-  .dsh-inbox-actions .dsh-inbox-quick {
+  .dsh-inbox-actions .dsh-inbox-quick:not([data-primary]),
+  .dsh-inbox-quick-text {
     display: none;
   }
 }
@@ -375,6 +395,7 @@ export const INBOX_CSS = `
   align-items: center;
   gap: 3px;
   height: 22px;
+  margin: -1px 0;
   padding: 0 6px;
   border: none;
   border-radius: var(--dsw-radius-xs);

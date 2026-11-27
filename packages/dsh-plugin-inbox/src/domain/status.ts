@@ -31,6 +31,10 @@ export function rowStatus(
   return { kind: "idle" }
 }
 
+export function waitsForYou(status: RowStatus): boolean {
+  return status.kind === "approval" || status.kind === "plan-review" || status.kind === "question"
+}
+
 export function needsAttention(status: RowStatus): boolean {
   switch (status.kind) {
     case "approval":

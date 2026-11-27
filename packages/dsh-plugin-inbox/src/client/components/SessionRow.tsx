@@ -1,5 +1,6 @@
 import type { KeyboardEvent, ReactNode } from "react"
-import { relativeLabel } from "../format"
+import { waitsForYou } from "../../domain/status"
+import { relativeLabel, statusLabel } from "../format"
 import type { ContextMenuBindings, MenuTarget, Translate } from "../types"
 import type { InboxRow } from "../view-model"
 import { AlarmIcon, CheckIcon, PinIcon, SunIcon, UndoIcon } from "./icons"
@@ -23,12 +24,7 @@ export interface SessionRowProps {
   readonly contextMenu: ContextMenuBindings
   readonly clockLabel: (at: number) => string
   readonly renderFactorySlot: (name: string, props: Record<string, unknown>) => ReactNode
-  readonly snippet?: string | null
-}
-
-function waitsForYou(row: InboxRow): boolean {
-  const { kind } = row.status
-  return kind === "approval" || kind === "plan-review" || kind === "question"
+  readonly detail?: string
 }
 
 function Quick(props: {
@@ -36,6 +32,8 @@ function Quick(props: {
   onPress: (anchor: HTMLElement) => void
   children: ReactNode
   text?: boolean
+  primary?: boolean
+  popup?: boolean
 }) {
   return (
     <button
@@ -45,6 +43,8 @@ function Quick(props: {
           ? "dsh-inbox-text-button dsh-inbox-quick"
           : "dsh-inbox-icon-button dsh-inbox-quick"
       }
+      data-primary={props.primary === true ? "" : undefined}
+      aria-haspopup={props.popup === true ? "menu" : undefined}
       aria-label={props.label}
       title={props.label}
       onClick={(event) => {
@@ -57,7 +57,12 @@ function Quick(props: {
   )
 }
 
-function restingTime(row: InboxRow, now: number, t: Translate, clockLabel: (at: number) => string) {
+function restingTime(
+  row: InboxRow,
+  now: number,
+  t: Translate,
+  clockLabel: (at: number) => string,
+): string {
   const { placement } = row
   if (placement.section === "snoozed" && placement.snoozedUntil !== null) {
     return clockLabel(placement.snoozedUntil)
@@ -68,43 +73,40 @@ function restingTime(row: InboxRow, now: number, t: Translate, clockLabel: (at: 
   return relativeLabel(placement.returnedAt, now, t)
 }
 
-export function SessionRow(props: SessionRowProps) {
-  const { row, variant, now, t, handlers, menuOpen, contextMenu, clockLabel, snippet } = props
-  const title = row.title ?? t("untitled")
-  const target: MenuTarget = {
-    kind: "session",
-    value: { sessionId: row.id, displayTitle: row.title ?? "" },
-  }
-  const { section, woke } = row.placement
-  const asleep = section === "snoozed" || woke
-  const status = <StatusLabel status={row.status} now={now} t={t} />
-  const showStatus = row.status.kind !== "idle"
-
-  const quickActions = (
+function QuickActions(props: SessionRowProps & { target: MenuTarget; title: string }) {
+  const { row, variant, t, handlers, target, title } = props
+  const { section } = row.placement
+  const waiting = waitsForYou(row.status)
+  const snooze = waiting ? null : section === "snoozed" ? (
+    <Quick label={t("action.wake")} onPress={() => handlers.wake(row)}>
+      <SunIcon size={14} />
+    </Quick>
+  ) : (
+    <Quick label={t("action.snooze")} popup onPress={(anchor) => handlers.openSnooze(row, anchor)}>
+      <AlarmIcon size={14} />
+    </Quick>
+  )
+  const settle = waiting ? null : section === "settled" ? (
+    <Quick label={t("action.unsettle")} primary onPress={() => handlers.unsettle(row)}>
+      <UndoIcon size={14} />
+    </Quick>
+  ) : (
+    <Quick
+      label={t("action.settle")}
+      text={variant === "card"}
+      primary
+      onPress={() => handlers.settle(row)}
+    >
+      <CheckIcon size={13} />
+      {variant === "card" ? (
+        <span className="dsh-inbox-quick-text">{t("action.settle")}</span>
+      ) : null}
+    </Quick>
+  )
+  return (
     <span className="dsh-inbox-actions">
-      {asleep ? (
-        <Quick label={t("action.wake")} onPress={() => handlers.wake(row)}>
-          <SunIcon size={14} />
-        </Quick>
-      ) : waitsForYou(row) ? null : (
-        <Quick label={t("action.snooze")} onPress={(anchor) => handlers.openSnooze(row, anchor)}>
-          <AlarmIcon size={14} />
-        </Quick>
-      )}
-      {section === "settled" ? (
-        <Quick label={t("action.unsettle")} onPress={() => handlers.unsettle(row)}>
-          <UndoIcon size={14} />
-        </Quick>
-      ) : variant === "card" ? (
-        <Quick label={t("action.settle")} text onPress={() => handlers.settle(row)}>
-          <CheckIcon size={13} />
-          {t("action.settle")}
-        </Quick>
-      ) : (
-        <Quick label={t("action.settle")} onPress={() => handlers.settle(row)}>
-          <CheckIcon size={14} />
-        </Quick>
-      )}
+      {snooze}
+      {settle}
       {props.renderFactorySlot("contextMenu.button", {
         target,
         label: t("action.more", { title }),
@@ -112,18 +114,19 @@ export function SessionRow(props: SessionRowProps) {
       })}
     </span>
   )
+}
 
-  const resting = (
-    <span className="dsh-inbox-resting">
-      {showStatus ? status : restingTime(row, now, t, clockLabel)}
-    </span>
-  )
-
-  const titleNode = (
-    <span className={row.title === null ? "dsh-inbox-title dsh-inbox-untitled" : "dsh-inbox-title"}>
-      {title}
-    </span>
-  )
+export function SessionRow(props: SessionRowProps) {
+  const { row, variant, now, t, handlers, menuOpen, contextMenu, clockLabel, detail } = props
+  const title = row.title ?? t("untitled")
+  const target: MenuTarget = {
+    kind: "session",
+    value: { sessionId: row.id, displayTitle: row.title ?? "" },
+  }
+  const status = statusLabel(row.status, now, t)
+  const accessibleName = [title, row.workspace, status, detail]
+    .filter((part): part is string => part !== null && part !== undefined && part !== "")
+    .join(", ")
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.target !== event.currentTarget) return
@@ -137,11 +140,28 @@ export function SessionRow(props: SessionRowProps) {
     readonly onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void
   }
 
+  const resting = (
+    <span className="dsh-inbox-resting">
+      {status === null ? (
+        restingTime(row, now, t, clockLabel)
+      ) : (
+        <StatusLabel status={row.status} now={now} t={t} />
+      )}
+    </span>
+  )
+  const titleNode = (
+    <span className={row.title === null ? "dsh-inbox-title dsh-inbox-untitled" : "dsh-inbox-title"}>
+      {title}
+    </span>
+  )
+  const actions = <QuickActions {...props} target={target} title={title} />
+
   return (
     <div
       role="treeitem"
       tabIndex={0}
       aria-selected={row.selected}
+      aria-label={accessibleName}
       onContextMenu={trigger.onContextMenu}
       onKeyDown={trigger.onKeyDown ?? onKeyDown}
       className={
@@ -151,21 +171,25 @@ export function SessionRow(props: SessionRowProps) {
       data-selected={row.selected ? "" : undefined}
       data-attention={row.attention ? "" : undefined}
       data-menu-open={menuOpen ? "" : undefined}
-      data-snippet={snippet !== undefined && snippet !== null ? "" : undefined}
-      aria-label={title}
+      data-detail={detail === undefined ? undefined : ""}
       onClick={() => handlers.open(row)}
     >
       {variant === "card" ? (
         <>
           <div className="dsh-inbox-meta">
             {row.pinned ? (
-              <span className="dsh-inbox-pin" title={t("pinned")}>
+              <span
+                className="dsh-inbox-pin"
+                role="img"
+                aria-label={t("pinned")}
+                title={t("pinned")}
+              >
                 <PinIcon size={12} />
               </span>
             ) : null}
             <span className="dsh-inbox-workspace">{row.workspace ?? ""}</span>
             {resting}
-            {quickActions}
+            {actions}
           </div>
           <div className="dsh-inbox-main">{titleNode}</div>
         </>
@@ -174,11 +198,9 @@ export function SessionRow(props: SessionRowProps) {
           <div className="dsh-inbox-main">
             {titleNode}
             {resting}
-            {quickActions}
+            {actions}
           </div>
-          {snippet !== undefined && snippet !== null ? (
-            <div className="dsh-inbox-snippet">{snippet}</div>
-          ) : null}
+          {detail === undefined ? null : <div className="dsh-inbox-snippet">{detail}</div>}
         </>
       )}
     </div>

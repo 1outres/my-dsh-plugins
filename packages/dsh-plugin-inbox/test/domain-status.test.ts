@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { LiveStatus } from "../src/domain/placement"
-import { needsAttention, rowStatus } from "../src/domain/status"
+import { needsAttention, rowStatus, waitsForYou } from "../src/domain/status"
 import type { ActivityView } from "../src/shared/activity"
 
 const quiet: LiveStatus = {
@@ -58,6 +58,16 @@ describe("rowStatus", () => {
 
   it("shows nothing for a read, quiet session", () => {
     expect(rowStatus(quiet, failed, false)).toEqual({ kind: "idle" })
+  })
+})
+
+describe("waitsForYou", () => {
+  it("is true only while an approval, a plan review, or an answer is pending", () => {
+    expect(waitsForYou({ kind: "approval" })).toBe(true)
+    expect(waitsForYou({ kind: "plan-review" })).toBe(true)
+    expect(waitsForYou({ kind: "question" })).toBe(true)
+    expect(waitsForYou({ kind: "woke" })).toBe(false)
+    expect(waitsForYou({ kind: "done" })).toBe(false)
   })
 })
 

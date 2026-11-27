@@ -9,10 +9,9 @@ export interface ModeToggleInjected {
   readonly toggle: () => void
 }
 
-export type ModeToggleProps = Pick<
-  StandardProps,
-  "useSessions" | "useSessionStatus" | "useWorkspaces"
-> &
+type SourceProps = Pick<StandardProps, "useSessions" | "useSessionStatus" | "useWorkspaces">
+
+export type ModeToggleProps = SourceProps &
   Omit<ModeToggleInjected, "hooks"> & {
     readonly children: ReactNode
     readonly wide: boolean
@@ -20,21 +19,25 @@ export type ModeToggleProps = Pick<
     readonly t: Translate
   }
 
-function AttentionBadge(
-  props: Pick<ModeToggleProps, "useSessions" | "useSessionStatus" | "useWorkspaces">,
-) {
+function AttentionBadge(props: SourceProps & { t: Translate }) {
   const list = props.useSessions((state) => state)
   const statuses = props.useSessionStatus((state) => state)
   const archived = props.useWorkspaces((state) => state.archivedSessionIds)
   const count = attentionCount(list, statuses, new Set(archived))
-  return count === 0 ? null : <span className="dsh-inbox-badge" aria-hidden="true" />
+  if (count === 0) return null
+  return (
+    <>
+      <span className="dsh-inbox-badge" aria-hidden="true" />
+      <span className="dsh-inbox-hidden">
+        {props.t(count === 1 ? "toggle.attention.one" : "toggle.attention.other", { n: count })}
+      </span>
+    </>
+  )
 }
 
 export function ModeToggle(props: ModeToggleProps) {
   const { children, wide, t, toggle } = props
-  const mode = props.useMode((value) => value)
-  const inbox = mode === "inbox"
-  const label = inbox ? t("toggle.toWorkspaces") : t("toggle.toInbox")
+  const inbox = props.useMode((value) => value) === "inbox"
   return (
     <>
       <button
@@ -42,16 +45,17 @@ export function ModeToggle(props: ModeToggleProps) {
         className="dsh-inbox-toggle"
         data-rail={wide ? undefined : ""}
         aria-pressed={inbox}
-        aria-label={label}
-        title={label}
+        title={t("toggle.label")}
         onClick={toggle}
       >
         <InboxIcon size={wide ? 16 : 18} />
+        <span className="dsh-inbox-hidden">{t("toggle.label")}</span>
         {inbox ? null : (
           <AttentionBadge
             useSessions={props.useSessions}
             useSessionStatus={props.useSessionStatus}
             useWorkspaces={props.useWorkspaces}
+            t={t}
           />
         )}
       </button>

@@ -30,6 +30,7 @@ describe("statusLabel", () => {
     expect(statusLabel({ kind: "plan-review" }, now, t)).toBe("Plan review")
     expect(statusLabel({ kind: "question" }, now, t)).toBe("Answer")
     expect(statusLabel({ kind: "woke" }, now, t)).toBe("Woke")
+    expect(statusLabel({ kind: "subagents", count: 1 }, now, t)).toBe("1 subagent")
     expect(statusLabel({ kind: "subagents", count: 2 }, now, t)).toBe("2 subagents")
     expect(statusLabel({ kind: "failed" }, now, t)).toBe("Failed")
     expect(statusLabel({ kind: "done" }, now, t)).toBe("Done")

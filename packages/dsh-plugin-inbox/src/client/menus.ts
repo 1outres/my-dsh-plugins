@@ -1,3 +1,4 @@
+import { waitsForYou } from "../domain/status"
 import type { SessionId } from "../shared/model"
 import type { InboxActions } from "./actions"
 import type { ViewMode } from "./state/mode"
@@ -43,7 +44,8 @@ export function titleOfRow(row: InboxRow, t: Translate): string {
 
 function sessionActions(row: InboxRow, deps: MenuDeps): readonly MenuAction[] {
   const { actions, t, openSnoozeMenu } = deps
-  const { section, woke } = row.placement
+  if (waitsForYou(row.status)) return []
+  const { section } = row.placement
   const settle: MenuAction =
     section === "settled"
       ? {
@@ -59,7 +61,7 @@ function sessionActions(row: InboxRow, deps: MenuDeps): readonly MenuAction[] {
           run: () => actions.settle(row.id, titleOfRow(row, t)),
         }
   const snooze: MenuAction =
-    section === "snoozed" || woke
+    section === "snoozed"
       ? {
           id: "wake",
           label: t("action.wake"),
@@ -72,12 +74,7 @@ function sessionActions(row: InboxRow, deps: MenuDeps): readonly MenuAction[] {
           icon: { key: ICON_KEYS.snooze },
           run: () => openSnoozeMenu(row.id),
         }
-  return waitsForYou(row) ? [settle] : [settle, snooze]
-}
-
-function waitsForYou(row: InboxRow): boolean {
-  const { kind } = row.status
-  return kind === "approval" || kind === "plan-review" || kind === "question"
+  return [settle, snooze]
 }
 
 export function createInboxMenus(deps: MenuDeps): InboxMenus {
