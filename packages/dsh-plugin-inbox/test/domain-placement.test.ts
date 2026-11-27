@@ -95,6 +95,21 @@ describe("placeSession", () => {
     expect(placement.section).toBe("active")
   })
 
+  it("brings a settled session back when a later turn starts without a prompt", () => {
+    const placement = placeSession(
+      input({
+        activity: {
+          turnStartedAt: NOW - 100,
+          lastTurnEndedAt: NOW - 900,
+          lastTurnOutcome: "completed",
+        },
+        live: { ...quiet, running: true },
+        mark: { ...EMPTY_MARK, settledAt: NOW - 500 },
+      }),
+    )
+    expect(placement.section).toBe("working")
+  })
+
   it("keeps a settled session that waits for you in Active", () => {
     const placement = placeSession(
       input({

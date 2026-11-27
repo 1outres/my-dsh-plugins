@@ -56,7 +56,11 @@ function snoozeOf(input: PlacementInput): Snooze {
 export function placeSession(input: PlacementInput): Placement {
   const { mark, live, activity, pinned, now, autoSettleDays } = input
   const snooze = snoozeOf(input)
-  const contentAt = latest(input.lastPromptAt, activity === null ? null : activity.lastTurnEndedAt)
+  const contentAt = latest(
+    input.lastPromptAt,
+    activity === null ? null : activity.turnStartedAt,
+    activity === null ? null : activity.lastTurnEndedAt,
+  )
   const returnedAt = latest(
     contentAt,
     mark === null ? null : mark.returnedAt,
