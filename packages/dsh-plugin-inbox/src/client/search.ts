@@ -43,11 +43,13 @@ export function attentionCount(
   list: SessionListState,
   statuses: SessionStatusSnapshot,
   archived: ReadonlySet<SessionId>,
+  hidden: ReadonlySet<SessionId>,
 ): number {
   let count = 0
   for (const [id, status] of statuses) {
     const summary = list.byId[id]
-    if (summary === undefined || summary.origin === "subagent" || archived.has(id)) continue
+    if (summary === undefined || summary.origin === "subagent") continue
+    if (archived.has(id) || hidden.has(id)) continue
     if (status.pendingInteraction !== undefined || status.completionUnread) count += 1
   }
   return count

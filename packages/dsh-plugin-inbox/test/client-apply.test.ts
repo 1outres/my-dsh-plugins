@@ -10,7 +10,11 @@ interface Registered {
 function harness() {
   const registered: Registered[] = []
   const menus: string[] = []
+  const provided = new Map<string, unknown>()
   const ctx = {
+    provide: (name: string, value: unknown) => {
+      provided.set(name, value)
+    },
     effect: (setup: () => () => void) => {
       setup()
     },
@@ -49,7 +53,7 @@ function harness() {
       active: { getSnapshot: () => null, subscribe: () => () => {} },
     },
   }
-  return { ctx, registered, menus }
+  return { ctx, registered, menus, provided }
 }
 
 const storage = new Map<string, string>()
@@ -109,6 +113,13 @@ describe("client apply", () => {
     expect(active(h, "sidebar.session.action")).toHaveLength(1)
     flip()
     expect(active(h, "sidebar.workspaces")).toHaveLength(1)
+  })
+
+  it("provides the visibility service other plugins use to hide sessions", () => {
+    const h = harness()
+    apply(h.ctx as never)
+    const service = h.provided.get("inboxVisibility") as { hide: unknown } | undefined
+    expect(typeof service?.hide).toBe("function")
   })
 
   it("starts in Workspaces when the browser remembers it", () => {

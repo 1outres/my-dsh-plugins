@@ -18,6 +18,7 @@ export interface InboxBrowserInjected {
     readonly clock: unknown
     readonly shelves: unknown
     readonly menuTarget: unknown
+    readonly hidden: unknown
   }
   readonly viewStore: Store<InboxView | null>
   readonly handlers: RowHandlers
@@ -36,6 +37,7 @@ export type InboxBrowserProps = StandardProps &
     readonly useClock: SelectorHook<number>
     readonly useShelves: SelectorHook<ShelfState>
     readonly useMenuTarget: SelectorHook<MenuTarget | null>
+    readonly useHidden: SelectorHook<ReadonlySet<string>>
     readonly t: Translate
   }
 
@@ -97,6 +99,7 @@ export function InboxBrowser(props: InboxBrowserProps) {
   const now = props.useClock((value) => value)
   const shelves = props.useShelves((state) => state)
   const menuSession = props.useMenuTarget(menuSessionOf)
+  const hidden = props.useHidden((value) => value)
   const contextMenu = props.useContextMenu()
   const { bindScrollerRef } = props.useSectionScroller()
   const [query, setQuery] = useState("")
@@ -108,8 +111,8 @@ export function InboxBrowser(props: InboxBrowserProps) {
     () =>
       snapshot === null
         ? null
-        : buildInboxView({ list, statuses, workspaces, snapshot, now, panelActive }),
-    [list, statuses, workspaces, snapshot, now, panelActive],
+        : buildInboxView({ list, statuses, workspaces, snapshot, now, panelActive, hidden }),
+    [list, statuses, workspaces, snapshot, now, panelActive, hidden],
   )
 
   useEffect(() => {

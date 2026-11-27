@@ -22,6 +22,7 @@ export interface InboxSource {
   readonly snapshot: InboxSnapshot
   readonly now: number
   readonly panelActive: boolean
+  readonly hidden: ReadonlySet<SessionId>
 }
 
 export interface InboxRow {
@@ -80,12 +81,21 @@ function liveStatusOf(source: InboxSource, summary: SessionSummary): LiveStatus 
   }
 }
 
-function isListed(summary: SessionSummary, archived: ReadonlySet<SessionId>): boolean {
-  return !summary.blank && summary.origin !== "subagent" && !archived.has(summary.id)
+function isListed(
+  summary: SessionSummary,
+  archived: ReadonlySet<SessionId>,
+  hidden: ReadonlySet<SessionId>,
+): boolean {
+  return (
+    !summary.blank &&
+    summary.origin !== "subagent" &&
+    !archived.has(summary.id) &&
+    !hidden.has(summary.id)
+  )
 }
 
 export function buildInboxView(source: InboxSource): InboxView {
-  const { list, workspaces, snapshot, now, panelActive } = source
+  const { list, workspaces, snapshot, now, panelActive, hidden } = source
   const archived = new Set(workspaces.archivedSessionIds)
   const pinOrder = new Map(workspaces.pinnedSessionIds.map((id, index) => [id, index]))
   const workspaceOf = new Map<SessionId, string>()
@@ -97,7 +107,7 @@ export function buildInboxView(source: InboxSource): InboxView {
   const arrange = []
   for (const id of list.ids) {
     const summary = list.byId[id]
-    if (summary === undefined || !isListed(summary, archived)) continue
+    if (summary === undefined || !isListed(summary, archived, hidden)) continue
     const live = liveStatusOf(source, summary)
     const activity = summary.projectionValues?.inboxActivity ?? null
     const pinIndex = pinOrder.get(id) ?? null

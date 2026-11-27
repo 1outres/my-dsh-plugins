@@ -95,6 +95,7 @@ describe("attentionCount", () => {
       ["c", status(true, false)],
       ["d", status(true, false)],
     ])
-    expect(attentionCount(list, statuses, new Set(["d"]))).toBe(2)
+    expect(attentionCount(list, statuses, new Set(["d"]), new Set())).toBe(2)
+    expect(attentionCount(list, statuses, new Set(["d"]), new Set(["a"]))).toBe(1)
   })
 })

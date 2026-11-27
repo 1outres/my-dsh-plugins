@@ -5,11 +5,13 @@ import type { SelectorHook, StandardProps, Translate } from "../types"
 import { InboxIcon } from "./icons"
 
 export interface ModeToggleInjected {
-  readonly hooks: { readonly mode: unknown }
+  readonly hooks: { readonly mode: unknown; readonly hidden: unknown }
   readonly toggle: () => void
 }
 
-type SourceProps = Pick<StandardProps, "useSessions" | "useSessionStatus" | "useWorkspaces">
+type SourceProps = Pick<StandardProps, "useSessions" | "useSessionStatus" | "useWorkspaces"> & {
+  readonly useHidden: SelectorHook<ReadonlySet<string>>
+}
 
 export type ModeToggleProps = SourceProps &
   Omit<ModeToggleInjected, "hooks"> & {
@@ -23,7 +25,8 @@ function AttentionBadge(props: SourceProps & { t: Translate }) {
   const list = props.useSessions((state) => state)
   const statuses = props.useSessionStatus((state) => state)
   const archived = props.useWorkspaces((state) => state.archivedSessionIds)
-  const count = attentionCount(list, statuses, new Set(archived))
+  const hidden = props.useHidden((value) => value)
+  const count = attentionCount(list, statuses, new Set(archived), hidden)
   if (count === 0) return null
   return (
     <>
@@ -55,6 +58,7 @@ export function ModeToggle(props: ModeToggleProps) {
             useSessions={props.useSessions}
             useSessionStatus={props.useSessionStatus}
             useWorkspaces={props.useWorkspaces}
+            useHidden={props.useHidden}
             t={t}
           />
         )}

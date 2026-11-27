@@ -13,6 +13,7 @@ import { createClock } from "./state/clock"
 import { createModeStore } from "./state/mode"
 import { createShelfStore } from "./state/shelves"
 import { browserStorage, createStore } from "./state/store"
+import { createVisibility, VISIBILITY_SERVICE } from "./state/visibility"
 import { INBOX_CSS } from "./styles"
 import type {
   ContextMenus,
@@ -37,6 +38,7 @@ type Registration = () => void
 
 interface ClientContext extends BridgeContext {
   effect(setup: () => () => void, label?: string): void
+  provide(name: string, value: unknown): void
   slots: {
     inject(name: string, install: () => Registration | Iterable<Registration>): Registration
     register(options: Record<string, unknown>, component: unknown): Registration
@@ -67,6 +69,9 @@ export function apply(ctx: ClientContext): void {
       tag.remove()
     }
   }, "inbox: stylesheet")
+
+  const visibility = createVisibility()
+  ctx.provide(VISIBILITY_SERVICE, visibility.service)
 
   const t = ctx.locale.bind(NAMESPACE)
   const bridge = createInboxBridge(ctx)
@@ -137,7 +142,7 @@ export function apply(ctx: ClientContext): void {
   )
 
   const toggleInjected = (): ModeToggleInjected => ({
-    hooks: { mode },
+    hooks: { mode, hidden: visibility.hidden },
     toggle: () => mode.toggle(),
   })
   ctx.effect(
@@ -158,7 +163,13 @@ export function apply(ctx: ClientContext): void {
   )
 
   const browserInjected = (): InboxBrowserInjected => ({
-    hooks: { inbox: bridge.state, clock, shelves, menuTarget: ctx.contextMenus.active },
+    hooks: {
+      inbox: bridge.state,
+      clock,
+      shelves,
+      menuTarget: ctx.contextMenus.active,
+      hidden: visibility.hidden,
+    },
     viewStore,
     handlers,
     toggleShelf: (shelf) => shelves.toggle(shelf),

@@ -44,6 +44,29 @@ sees the same inbox.
 Pinned sessions, running sessions, and sessions that wait for you never settle
 by themselves.
 
+## Hide sessions from another plugin
+
+A plugin that shows some sessions in its own place can keep them out of the
+inbox. The browser half provides an optional Client service,
+`inboxVisibility`:
+
+```ts
+interface InboxVisibility {
+  hide(source: {
+    getSnapshot(): ReadonlySet<string>
+    subscribe(listener: () => void): () => void
+  }): () => void
+}
+```
+
+`hide` takes a source of session ids and returns its disposer. The inbox
+leaves those sessions out of every section, the counts, the search, and the
+toggle's attention dot, and follows the source as it changes. Reach the
+service with `ctx.inject(["inboxVisibility"], (scope) => ...)` and register
+through `scope.effect`, so the plugin keeps working when the inbox is not
+installed and unloading either plugin removes the registration. dsh-bots
+hides its bot sessions this way.
+
 ## How it works
 
 - **Host half.** A session projection unit, `inboxActivity`, folds each log

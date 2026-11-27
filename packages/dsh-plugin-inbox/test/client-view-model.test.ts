@@ -57,6 +57,7 @@ function source(overrides: Partial<InboxSource>): InboxSource {
     snapshot,
     now: NOW,
     panelActive: false,
+    hidden: new Set(),
     ...overrides,
   }
 }
@@ -98,6 +99,13 @@ describe("buildInboxView", () => {
     )
     expect(view.sections.active.map((row) => row.id)).toEqual(["a"])
     expect(view.count).toBe(1)
+  })
+
+  it("leaves out sessions another plugin hides", () => {
+    const view = buildInboxView(
+      source({ list: list([summary("a"), summary("bot")]), hidden: new Set(["bot"]) }),
+    )
+    expect(view.sections.active.map((row) => row.id)).toEqual(["a"])
   })
 
   it("uses no title for a session without a stored title, and no workspace outside one", () => {
