@@ -105,6 +105,13 @@ describe("searchEntries", () => {
     expect(ids(searchEntries(entries(), "documents 2026", []))).toEqual(["day24", "day25"])
   })
 
+  it("searches the path as it is shown, with home written as ~", () => {
+    expect(ids(searchEntries(entries(), "home", []))).toEqual([])
+    expect(ids(searchEntries(entries(), "ho", []))).toEqual([])
+    expect(ids(searchEntries(entries(), "~/ghq", []))).toEqual(["plugins"])
+    expect(ids(searchEntries(entries(), "srv", []))).toEqual(["renamed"])
+  })
+
   it("puts an exact title first, then prefixes, then other matches", () => {
     expect(ids(searchEntries(entries(), "24", []))).toEqual(["day24"])
     expect(ids(searchEntries(entries(), "data", []))).toEqual(["renamed"])

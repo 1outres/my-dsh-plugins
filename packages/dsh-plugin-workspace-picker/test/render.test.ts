@@ -51,6 +51,7 @@ function render(overrides: Partial<PickerMenuProps> = {}): string {
     pathAccess: true,
     busyPath: undefined,
     error: undefined,
+    stale: false,
     t,
     searchRef: createRef(),
     listRef: createRef(),
@@ -58,6 +59,8 @@ function render(overrides: Partial<PickerMenuProps> = {}): string {
     onHighlight: () => {},
     onChoose: () => {},
     onToggleFavorite: () => {},
+    onOpenFolder: () => {},
+    onStartPath: () => {},
     ...overrides,
   }
   return renderToStaticMarkup(createElement(PickerMenu, props))
@@ -112,10 +115,15 @@ describe("picker menu", () => {
     expect(html).toContain(">my-dsh-plugins<")
     expect(html).toContain(">~/ghq<")
     expect(html).toContain(">~/Documents/2026/11<")
-    expect(html).toMatch(/aria-checked="true"[^>]*title="\/home\/me\/ghq\/my-dsh-plugins"/u)
+    expect(html).toContain('role="listbox"')
+    expect(html).toMatch(
+      /role="option" aria-selected="true"[^>]*title="\/home\/me\/ghq\/my-dsh-plugins"/u,
+    )
     expect(html).toContain('aria-pressed="true"')
-    expect(html).toContain('aria-label="favorite.remove"')
-    expect(html).toContain('aria-label="favorite.add"')
+    expect(html).toContain('aria-label="favorite.remove {&quot;title&quot;:&quot;24&quot;}"')
+    expect(html).toContain(
+      'aria-label="favorite.add {&quot;title&quot;:&quot;my-dsh-plugins&quot;}"',
+    )
   })
 
   it("marks the active row for assistive technology", () => {
@@ -124,10 +132,15 @@ describe("picker menu", () => {
     expect(html).toMatch(/id="m-row-1"[^>]*data-highlighted=""/u)
   })
 
-  it("hints that a path adds a folder", () => {
-    expect(render()).toContain("hint.search")
-    expect(render({ pathAccess: false })).not.toContain("hint.search")
+  it("offers a button that starts typing a path", () => {
+    expect(render()).toMatch(/class="dsh-wp-footer-action"[^>]*>.*path\.start<\/button>/u)
+    expect(render({ pathAccess: false })).not.toContain("path.start")
     expect(render({ pathAccess: false })).toContain('placeholder="search.placeholderNoPath"')
+  })
+
+  it("dims the folders while the next folder is read", () => {
+    expect(render({ stale: true })).toContain("dsh-wp-list-stale")
+    expect(render()).not.toContain("dsh-wp-list-stale")
   })
 
   it("lists folders for a path and tells Add from Open", () => {
@@ -150,9 +163,10 @@ describe("picker menu", () => {
     })
     expect(html).toContain("folder.this")
     expect(html).toContain(">other<")
-    expect(html).toContain(">folder.open<")
-    expect(html).toContain(">folder.add<")
-    expect(html).toContain("hint.path")
+    expect(html).toMatch(/<button[^>]*class="dsh-wp-tag"[^>]*>folder.open<\/button>/u)
+    expect(html).toMatch(/<button[^>]*class="dsh-wp-tag"[^>]*>folder.add<\/button>/u)
+    expect(html).toMatch(/aria-describedby="m-hint"/u)
+    expect(html).toMatch(/id="m-hint"[^>]*>hint.path/u)
   })
 
   it("shows the status of the list", () => {

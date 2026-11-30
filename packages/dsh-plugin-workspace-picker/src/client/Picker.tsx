@@ -74,11 +74,6 @@ function messageOf(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason)
 }
 
-function favoritePathOf(row: PickerRow): string | undefined {
-  if (row.kind === "workspace") return row.entry.path
-  return row.workspace?.path
-}
-
 function statusText(status: PickerStatus, t: Translate): string | undefined {
   switch (status.kind) {
     case "none":
@@ -99,16 +94,14 @@ function statusText(status: PickerStatus, t: Translate): string | undefined {
       return t("status.pathError", { location: status.location })
     case "no-folders":
       return t("status.noFolders")
+    case "truncated":
+      return t("status.truncated")
   }
 }
 
 function headingText(group: PickerGroup, t: Translate): string | undefined {
   if (group.heading.kind === "folder") return group.heading.location
   return group.heading.section === "results" ? undefined : t(`section.${group.heading.section}`)
-}
-
-function keepFocus(event: ReactMouseEvent) {
-  event.preventDefault()
 }
 
 export interface PickerMenuProps {
@@ -121,26 +114,31 @@ export interface PickerMenuProps {
   pathAccess: boolean
   busyPath: string | undefined
   error: string | undefined
+  stale: boolean
   t: Translate
   searchRef: RefObject<HTMLInputElement>
   listRef: RefObject<HTMLDivElement>
   onQueryChange: (query: string) => void
   onHighlight: (index: number) => void
   onChoose: (row: PickerRow) => void
+  onOpenFolder: (row: PickerRow) => void
   onToggleFavorite: (path: string) => void
+  onStartPath: () => void
   onKeyDown?: (event: ReactKeyboardEvent<HTMLInputElement>) => void
   onBlur?: (event: ReactFocusEvent<HTMLInputElement>) => void
 }
 
 export function PickerMenu(props: PickerMenuProps) {
   const { menuId, view, query, activeIndex, selectedId, favorites, pathAccess, busyPath } = props
-  const { error, t, searchRef, listRef, onQueryChange, onHighlight, onChoose } = props
-  const { onToggleFavorite, onKeyDown, onBlur } = props
+  const { error, stale, t, searchRef, listRef, onQueryChange, onHighlight, onChoose } = props
+  const { onOpenFolder, onToggleFavorite, onStartPath, onKeyDown, onBlur } = props
   const busy = busyPath !== undefined
+  const inert = busy || stale
   const listId = `${menuId}-list`
+  const hintId = `${menuId}-hint`
   const rowDomId = (index: number) => `${menuId}-row-${index}`
   const status = statusText(view.status, t)
-  const hint = pathAccess ? t(view.mode === "path" ? "hint.path" : "hint.search") : undefined
+  const pathHint = pathAccess && view.mode === "path"
   let rowIndex = 0
 
   return (
@@ -155,6 +153,7 @@ export function PickerMenu(props: PickerMenuProps) {
             aria-expanded="true"
             aria-controls={listId}
             aria-activedescendant={activeIndex < 0 ? undefined : rowDomId(activeIndex)}
+            aria-describedby={pathHint ? hintId : undefined}
             aria-label={t("menu.aria")}
             placeholder={t(pathAccess ? "search.placeholder" : "search.placeholderNoPath")}
             autoComplete="off"
@@ -176,7 +175,6 @@ export function PickerMenu(props: PickerMenuProps) {
             className="dsh-wp-search-clear"
             aria-label={t("search.clear")}
             disabled={busy}
-            onMouseDown={keepFocus}
             onClick={() => {
               onQueryChange("")
             }}
@@ -193,11 +191,10 @@ export function PickerMenu(props: PickerMenuProps) {
       <div
         ref={listRef}
         id={listId}
-        className="dsh-wp-list scrollable"
-        role="menu"
+        className={classes("dsh-wp-list scrollable", stale && "dsh-wp-list-stale")}
+        role="listbox"
         aria-label={t("list.aria")}
-        aria-busy={busy}
-        tabIndex={-1}
+        aria-busy={inert}
         hidden={view.rows.length === 0}
       >
         {view.groups.map((group) => {
@@ -218,23 +215,26 @@ export function PickerMenu(props: PickerMenuProps) {
               {group.rows.map((row) => {
                 const index = rowIndex++
                 const active = index === activeIndex
-                const favoritePath = favoritePathOf(row)
-                const favorite = favoritePath !== undefined && favorites.has(favoritePath)
-                return (
-                  <div key={row.key} className="dsh-wp-row">
-                    {row.kind === "workspace" ? (
+                const optionClass = classes("dsh-wp-option", active && "dsh-wp-option-active")
+                const hover = active ? undefined : () => onHighlight(index)
+                if (row.kind === "workspace") {
+                  const favorite = favorites.has(row.entry.path)
+                  const starLabel = t(favorite ? "favorite.remove" : "favorite.add", {
+                    title: row.entry.title,
+                  })
+                  return (
+                    <div key={row.key} className="dsh-wp-row">
                       <button
                         type="button"
-                        role="menuitemradio"
-                        aria-checked={row.entry.id === selectedId}
+                        role="option"
+                        aria-selected={row.entry.id === selectedId}
                         id={rowDomId(index)}
                         tabIndex={-1}
-                        className={classes("dsh-wp-option", active && "dsh-wp-option-active")}
+                        className={optionClass}
                         data-highlighted={active ? "" : undefined}
                         title={row.entry.path}
-                        disabled={busy}
-                        onMouseDown={keepFocus}
-                        onMouseMove={active ? undefined : () => onHighlight(index)}
+                        disabled={inert}
+                        onMouseMove={hover}
                         onClick={() => {
                           onChoose(row)
                         }}
@@ -248,63 +248,73 @@ export function PickerMenu(props: PickerMenuProps) {
                         </span>
                         <span className="dsh-wp-star-room" />
                       </button>
-                    ) : (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        id={rowDomId(index)}
-                        tabIndex={-1}
-                        className={classes("dsh-wp-option", active && "dsh-wp-option-active")}
-                        data-highlighted={active ? "" : undefined}
-                        title={row.path}
-                        disabled={busy}
-                        onMouseDown={keepFocus}
-                        onMouseMove={active ? undefined : () => onHighlight(index)}
-                        onClick={() => {
-                          onChoose(row)
-                        }}
-                      >
-                        <span className="dsh-wp-icon">
-                          {busyPath === row.path ? (
-                            <Spinner />
-                          ) : row.workspace === undefined ? (
-                            <IconFolderAdd />
-                          ) : (
-                            <IconFolder />
-                          )}
-                        </span>
-                        <span className="dsh-wp-copy">
-                          <span className="dsh-wp-name">
-                            {row.self ? t("folder.this") : row.name}
-                          </span>
-                          {row.self && <span className="dsh-wp-location">{row.name}</span>}
-                          {row.workspace !== undefined && row.workspace.title !== row.name && (
-                            <span className="dsh-wp-location">{row.workspace.title}</span>
-                          )}
-                        </span>
-                        <span className="dsh-wp-tag">
-                          {t(row.workspace === undefined ? "folder.add" : "folder.open")}
-                        </span>
-                        {row.workspace !== undefined && <span className="dsh-wp-star-room" />}
-                      </button>
-                    )}
-                    {favoritePath !== undefined && (
                       <button
                         type="button"
                         tabIndex={-1}
                         className={classes("dsh-wp-star", favorite && "dsh-wp-star-on")}
-                        aria-label={t(favorite ? "favorite.remove" : "favorite.add")}
+                        aria-label={starLabel}
                         aria-pressed={favorite}
-                        title={t(favorite ? "favorite.remove" : "favorite.add")}
-                        onMouseDown={keepFocus}
-                        onMouseMove={active ? undefined : () => onHighlight(index)}
+                        title={starLabel}
+                        onMouseMove={hover}
                         onClick={() => {
-                          onToggleFavorite(favoritePath)
+                          onToggleFavorite(row.entry.path)
                         }}
                       >
                         <IconStar filled={favorite} />
                       </button>
-                    )}
+                    </div>
+                  )
+                }
+                return (
+                  <div key={row.key} className="dsh-wp-row">
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={false}
+                      id={rowDomId(index)}
+                      tabIndex={-1}
+                      className={optionClass}
+                      data-highlighted={active ? "" : undefined}
+                      title={row.path}
+                      disabled={inert}
+                      onMouseMove={hover}
+                      onClick={() => {
+                        if (row.self) onChoose(row)
+                        else onOpenFolder(row)
+                      }}
+                    >
+                      <span className="dsh-wp-icon">
+                        {busyPath === row.path ? (
+                          <Spinner />
+                        ) : row.workspace === undefined ? (
+                          <IconFolderAdd />
+                        ) : (
+                          <IconFolder />
+                        )}
+                      </span>
+                      <span className="dsh-wp-copy">
+                        <span className="dsh-wp-name">
+                          {row.self ? t("folder.this") : row.name}
+                        </span>
+                        {row.self && <span className="dsh-wp-location">{row.name}</span>}
+                        {row.workspace !== undefined && row.workspace.title !== row.name && (
+                          <span className="dsh-wp-location">{row.workspace.title}</span>
+                        )}
+                      </span>
+                      <span className="dsh-wp-tag-room" />
+                    </button>
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      className="dsh-wp-tag"
+                      disabled={inert}
+                      onMouseMove={hover}
+                      onClick={() => {
+                        onChoose(row)
+                      }}
+                    >
+                      {t(row.workspace === undefined ? "folder.add" : "folder.open")}
+                    </button>
                   </div>
                 )
               })}
@@ -317,9 +327,21 @@ export function PickerMenu(props: PickerMenuProps) {
           {status}
         </div>
       )}
-      {hint !== undefined && (
-        <div className="dsh-wp-hint" aria-hidden="true">
-          {hint}
+      {pathAccess && view.mode === "search" && (
+        <button
+          type="button"
+          tabIndex={-1}
+          className="dsh-wp-footer-action"
+          disabled={busy}
+          onClick={onStartPath}
+        >
+          <IconFolderAdd />
+          {t("path.start")}
+        </button>
+      )}
+      {pathHint && (
+        <div className="dsh-wp-hint" id={hintId}>
+          {t("hint.path")}
         </div>
       )}
     </>
@@ -372,7 +394,15 @@ function PickerPopover(props: PopoverProps) {
     [entries, favoritePaths, query, workspaces.phase, home, pathAccess, directoryState],
   )
   const favoriteSet = useMemo(() => new Set(favoritePaths), [favoritePaths])
-  const rows = view.rows
+  const lastPathView = useRef<PickerView | undefined>(undefined)
+  const waiting = view.status.kind === "path-loading" && lastPathView.current !== undefined
+  if (view.mode === "path" && view.status.kind !== "path-loading") lastPathView.current = view
+  if (view.mode === "search") lastPathView.current = undefined
+  const shown: PickerView =
+    waiting && lastPathView.current !== undefined
+      ? { ...lastPathView.current, status: view.status }
+      : view
+  const rows = shown.rows
   const highlighted = rows.findIndex((row) => row.key === highlightKey)
   const selectedIndex = rows.findIndex(
     (row) => row.kind === "workspace" && row.entry.id === selectedId,
@@ -409,10 +439,17 @@ function PickerPopover(props: PopoverProps) {
     }
   }, [anchorRef])
 
-  const changeQuery = (next: string) => {
+  const busyRef = useRef(false)
+  busyRef.current = busyPath !== undefined
+  const requestClose = () => {
+    if (!busyRef.current) onClose()
+  }
+
+  const changeQuery = (next: string, focus: "always" | "with-pointer") => {
     setQuery(next)
     setHighlightKey(undefined)
-    searchRef.current?.focus()
+    setError(undefined)
+    if (focus === "always" || !isCoarsePointer(window)) searchRef.current?.focus()
   }
 
   const highlight = (index: number) => {
@@ -427,7 +464,7 @@ function PickerPopover(props: PopoverProps) {
   }
 
   const choose = (row: PickerRow) => {
-    if (busyPath !== undefined) return
+    if (busyPath !== undefined || waiting) return
     if (row.kind === "workspace") {
       onPick(row.entry.id)
       return
@@ -455,7 +492,7 @@ function PickerPopover(props: PopoverProps) {
     if (row.kind !== "folder" || row.self) return false
     const parsed = parsePathQuery(query, home)
     if (parsed?.kind !== "path") return false
-    changeQuery(completionOf(row.path, parsed.tilde, home))
+    changeQuery(completionOf(row.path, parsed.tilde, home), "with-pointer")
     return true
   }
 
@@ -472,7 +509,7 @@ function PickerPopover(props: PopoverProps) {
     switch (event.key) {
       case "Escape":
         event.preventDefault()
-        onClose()
+        requestClose()
         return
       case "ArrowDown":
         move(1, true)
@@ -492,8 +529,8 @@ function PickerPopover(props: PopoverProps) {
         return
       case "Tab":
         event.preventDefault()
-        if (event.shiftKey) onClose()
-        else if (row !== undefined) complete(row)
+        if (waiting) return
+        if (event.shiftKey || row === undefined || !complete(row)) requestClose()
         return
     }
     if (
@@ -504,23 +541,28 @@ function PickerPopover(props: PopoverProps) {
       row !== undefined
     ) {
       event.preventDefault()
-      const path = favoritePathOf(row)
-      if (path !== undefined) toggleFavorite(path)
+      if (row.kind === "workspace") toggleFavorite(row.entry.path)
     }
   }
 
   const onBlur = (event: ReactFocusEvent<HTMLInputElement>) => {
     const next = event.relatedTarget
-    if (next instanceof Node) {
-      if (menuRef.current?.contains(next) === true) return
-      if (anchorRef.current?.contains(next) === true) return
-    }
-    if (next === null && isCoarsePointer(window)) return
-    onClose()
+    if (!(next instanceof Node)) return
+    if (menuRef.current?.contains(next) === true) return
+    if (anchorRef.current?.contains(next) === true) return
+    requestClose()
   }
 
-  const closeRef = useRef(onClose)
-  closeRef.current = onClose
+  const keepFocus = (event: ReactMouseEvent) => {
+    if (event.target !== searchRef.current) event.preventDefault()
+  }
+
+  const startPath = () => {
+    changeQuery(home === undefined ? "/" : "~/", "always")
+  }
+
+  const closeRef = useRef(requestClose)
+  closeRef.current = requestClose
   useEffect(() => {
     const onPointer = (event: Event) => {
       const target = event.target
@@ -604,6 +646,7 @@ function PickerPopover(props: PopoverProps) {
       data-menu-material="translucent"
       role="dialog"
       aria-label={t("menu.aria")}
+      onMouseDown={keepFocus}
       style={
         placement === undefined
           ? MEASURE_STYLE
@@ -616,7 +659,7 @@ function PickerPopover(props: PopoverProps) {
     >
       <PickerMenu
         menuId={menuId}
-        view={view}
+        view={shown}
         query={query}
         activeIndex={activeIndex}
         selectedId={selectedId}
@@ -624,13 +667,20 @@ function PickerPopover(props: PopoverProps) {
         pathAccess={pathAccess}
         busyPath={busyPath}
         error={error}
+        stale={waiting}
         t={t}
         searchRef={searchRef}
         listRef={listRef}
-        onQueryChange={changeQuery}
+        onQueryChange={(next) => {
+          changeQuery(next, "with-pointer")
+        }}
         onHighlight={highlight}
         onChoose={choose}
+        onOpenFolder={(row) => {
+          complete(row)
+        }}
         onToggleFavorite={toggleFavorite}
+        onStartPath={startPath}
         onKeyDown={onKeyDown}
         onBlur={onBlur}
       />

@@ -120,6 +120,17 @@ describe("buildView in path mode", () => {
     expect(view.rows.map((row) => (row.kind === "folder" ? row.name : row.key))).toEqual(["notes"])
   })
 
+  it("says when the Host listed only part of a large folder", () => {
+    const listingState: DirectoryState = {
+      status: "ready",
+      path: HOME,
+      listing: { ...listing(HOME, ["notes"]), truncated: true },
+    }
+    const view = buildView(input({ query: "~/", directory: listingState }))
+    expect(view.rows).toHaveLength(2)
+    expect(view.status).toEqual({ kind: "truncated" })
+  })
+
   it("says no folder matches the typed name", () => {
     const view = buildView(input({ query: "~/zz", directory: ready(HOME, ["notes"]) }))
     expect(view.rows).toEqual([])

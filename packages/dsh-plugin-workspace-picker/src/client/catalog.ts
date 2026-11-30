@@ -9,6 +9,7 @@ export interface WorkspaceEntry {
   readonly title: string
   readonly path: string
   readonly location: string
+  readonly displayPath: string
   readonly lastActive: number | undefined
   readonly order: number
 }
@@ -64,6 +65,7 @@ export function catalogEntries(input: {
       baseName(workspace.path) === workspace.title ? parentOf(workspace.path) : workspace.path,
       home,
     ),
+    displayPath: tildePath(workspace.path, home),
     lastActive: lastActiveOf(workspace, sessions),
     order,
   }))
@@ -95,7 +97,7 @@ function termTier(field: string, term: string): 1 | 2 | 3 | undefined {
 function matchTier(entry: WorkspaceEntry, terms: readonly string[]): MatchTier | undefined {
   const title = entry.title.trim().toLowerCase()
   if (terms.join(" ") === title) return 0
-  const fields = [title, entry.path.toLowerCase(), entry.location.toLowerCase()]
+  const fields = [title, entry.displayPath.toLowerCase()]
   let worst: MatchTier = 1
   for (const term of terms) {
     let best: 1 | 2 | 3 | undefined

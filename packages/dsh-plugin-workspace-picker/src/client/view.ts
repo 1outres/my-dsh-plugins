@@ -34,6 +34,7 @@ export type PickerStatus =
   | { kind: "path-loading" }
   | { kind: "path-error"; location: string }
   | { kind: "no-folders" }
+  | { kind: "truncated" }
 
 export interface PickerView {
   mode: "search" | "path"
@@ -117,6 +118,6 @@ export function buildView(input: ViewInput): PickerView {
   ]
   if (rows.length === 0) return pathView([], { kind: "no-folders" })
   return pathView([{ id: "folders", heading: { kind: "folder", location }, rows }], {
-    kind: "none",
+    kind: directory.listing.truncated ? "truncated" : "none",
   })
 }
