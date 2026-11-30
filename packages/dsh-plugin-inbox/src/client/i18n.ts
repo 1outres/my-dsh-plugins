@@ -9,6 +9,8 @@ export const en: Record<string, string> = {
   "search.open": "Search",
   "search.pending": "Searching messages…",
   "search.failed": "Message search failed: {message}",
+  "search.titleOnly":
+    "Message search is off in this DSH. Only titles and workspace names are searched.",
   "list.aria": "Inbox",
   loading: "Loading the inbox…",
   "section.pinned": "Pinned",
@@ -67,6 +69,8 @@ export const ja: Record<string, string> = {
   "search.open": "検索",
   "search.pending": "メッセージを検索中…",
   "search.failed": "メッセージを検索できませんでした: {message}",
+  "search.titleOnly":
+    "この DSH ではメッセージ検索が無効です。タイトルとワークスペース名だけを検索しています。",
   "list.aria": "インボックス",
   loading: "インボックスを読み込み中…",
   "section.pinned": "ピン留め",

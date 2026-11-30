@@ -47,7 +47,11 @@ const workspaces: WorkspaceSnapshot = {
   phase: "ready",
 }
 
-const snapshot: InboxSnapshot = { marks: {}, settings: { autoSettleDays: 7 } }
+const snapshot: InboxSnapshot = {
+  marks: {},
+  settings: { autoSettleDays: 7 },
+  capabilities: { contentSearch: true },
+}
 
 function source(overrides: Partial<InboxSource>): InboxSource {
   return {

@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react"
 import type { Section } from "../../domain/placement"
 import type { InboxState } from "../bridge"
-import { type ContentHit, type SearchResult, searchRows } from "../search"
+import { type ContentHit, contentQuery, type SearchResult, searchRows } from "../search"
 import type { Shelf, ShelfState } from "../state/shelves"
 import type { Store } from "../state/store"
 import type { MenuTarget, SelectorHook, StandardProps, Translate } from "../types"
@@ -42,11 +42,12 @@ export type InboxBrowserProps = StandardProps &
   }
 
 type ContentSearch =
-  | { readonly state: "idle" | "pending"; readonly hits: readonly ContentHit[] }
+  | { readonly state: "idle" | "off" | "pending"; readonly hits: readonly ContentHit[] }
   | { readonly state: "ready"; readonly hits: readonly ContentHit[] }
   | { readonly state: "failed"; readonly hits: readonly ContentHit[]; readonly message: string }
 
 const IDLE_SEARCH: ContentSearch = { state: "idle", hits: [] }
+const OFF_SEARCH: ContentSearch = { state: "off", hits: [] }
 
 function menuSessionOf(target: MenuTarget | null): string | null {
   return target !== null && target.kind === "session" ? target.value.sessionId : null
@@ -58,19 +59,20 @@ function messageOf(error: unknown): string {
 
 function useContentSearch(
   query: string,
+  enabled: boolean,
   search: InboxBrowserInjected["searchContent"],
 ): ContentSearch {
   const [result, setResult] = useState<ContentSearch>(IDLE_SEARCH)
   useEffect(() => {
-    const trimmed = query.trim()
-    if (trimmed === "") {
-      setResult(IDLE_SEARCH)
+    const request = contentQuery(query, enabled)
+    if (request === null) {
+      setResult(enabled ? IDLE_SEARCH : OFF_SEARCH)
       return
     }
     setResult({ state: "pending", hits: [] })
     const controller = new AbortController()
     const timer = setTimeout(() => {
-      search(trimmed, controller.signal).then(
+      search(request, controller.signal).then(
         (hits) => {
           if (!controller.signal.aborted) setResult({ state: "ready", hits })
         },
@@ -85,7 +87,7 @@ function useContentSearch(
       clearTimeout(timer)
       controller.abort()
     }
-  }, [query, search])
+  }, [query, enabled, search])
   return result
 }
 
@@ -125,7 +127,11 @@ export function InboxBrowser(props: InboxBrowserProps) {
     setFocusSearch(false)
   }, [wide, focusSearch])
 
-  const content = useContentSearch(query, props.searchContent)
+  const content = useContentSearch(
+    query,
+    snapshot?.capabilities.contentSearch === true,
+    props.searchContent,
+  )
   const searching = query.trim() !== ""
   const results = useMemo(
     () => (view === null || !searching ? [] : searchRows(view, query, content.hits, SEARCH_LIMIT)),
@@ -259,9 +265,15 @@ export function InboxBrowser(props: InboxBrowserProps) {
               <div className="dsh-inbox-error" role="alert">
                 {t("search.failed", { message: content.message })}
               </div>
-            ) : results.length === 0 ? (
+            ) : null}
+            {content.state !== "pending" && content.state !== "failed" && results.length === 0 ? (
               <div className="dsh-inbox-empty" role="status">
                 {t("search.empty")}
+              </div>
+            ) : null}
+            {content.state === "off" ? (
+              <div className="dsh-inbox-empty" role="note">
+                {t("search.titleOnly")}
               </div>
             ) : null}
           </>

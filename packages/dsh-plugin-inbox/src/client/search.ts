@@ -13,6 +13,12 @@ export interface SearchResult {
   readonly snippet: string | null
 }
 
+export function contentQuery(query: string, enabled: boolean): string | null {
+  const trimmed = query.trim()
+  if (!enabled || trimmed === "") return null
+  return trimmed
+}
+
 export function searchRows(
   view: InboxView,
   query: string,

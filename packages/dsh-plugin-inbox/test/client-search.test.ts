@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { attentionCount, searchRows } from "../src/client/search"
+import { attentionCount, contentQuery, searchRows } from "../src/client/search"
 import type { SessionListState, SessionStatus } from "../src/client/types"
 import type { InboxRow, InboxView } from "../src/client/view-model"
 
@@ -59,6 +59,20 @@ describe("searchRows", () => {
 
   it("matches nothing for a blank query", () => {
     expect(searchRows(VIEW, "   ", [], 20)).toEqual([])
+  })
+})
+
+describe("contentQuery", () => {
+  it("sends the trimmed query when message search is on", () => {
+    expect(contentQuery("  webhook  ", true)).toBe("webhook")
+  })
+
+  it("sends nothing when message search is off", () => {
+    expect(contentQuery("webhook", false)).toBeNull()
+  })
+
+  it("sends nothing for a blank query", () => {
+    expect(contentQuery("   ", true)).toBeNull()
   })
 })
 
