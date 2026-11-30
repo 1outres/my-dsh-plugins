@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Remote hosts",
-    "description": "Lets the agent run commands, edit files and use interactive shells on SSH hosts and on serial consoles behind dsh-serial-agent. You approve each target and type its passwords in a masked card, so the model never sees them."
+    "description": "Lets the agent run commands, edit files and use interactive shells on SSH hosts and on serial consoles behind dsh-serial-agent. You approve each target and type its passwords in a masked card, so the model never sees them. Hosts in trusted IP ranges are registered without the approval card."
   },
   "title.remote_target_add": "Add a remote target",
   "title.remote_target_list": "List remote targets",
@@ -32,6 +32,7 @@
   "card.secret.title": "Enter a password",
   "card.secret.submit": "Send",
   "card.secret.retry": "The previous value was refused. Enter it again.",
+  "card.secret.trustedDetail": "This host is in a trusted range, so it is registered without approval. Enter its passwords here. The model never sees these values.",
   "card.reason": "Reason (sent to the model when you reject)",
   "card.cancel": "Cancel",
   "label.host": "Host",
@@ -42,6 +43,7 @@
   "label.options": "SSH options",
   "label.initCommands": "Opening commands",
   "label.none": "none",
+  "label.trustedRange": "Trusted range",
   "label.fingerprint": "Fingerprint",
   "label.algorithm": "Key type",
   "label.hostKeyHost": "Host key for",
