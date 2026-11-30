@@ -28,23 +28,28 @@ field to search, so the on-screen keyboard does not cover the list).
   folder written as `~`. When the name is the folder name, the row shows the
   parent folder (`24  ~/Documents/2026/11`); otherwise it shows the whole path.
 - **Typing a search**: one ranked list. Every space-separated word must appear
-  in the name or the path, so `dsh plug` finds `my-dsh-plugins` and `11/24`
-  finds `~/Documents/2026/11/24`. An exact name comes first, then prefixes,
+  in the name or in the path as the row writes it (with `~` for home), so
+  `dsh plug` finds `my-dsh-plugins` and `11/24` finds `~/Documents/2026/11/24`,
+  while `home` does not match every workspace under your home folder. An exact name comes first, then prefixes,
   word starts, and other matches; ties go to favorites, then recent use, then
   the sidebar order.
 - **Typing a path**: a query that starts with `/` or `~/` lists the folders
-  in the folder you are typing in. A path that ends with `/` also offers
-  **This folder**. A folder that is already a workspace says **Open**; any
-  other folder says **Add**, and choosing it registers the folder as a
-  workspace and selects it. Hidden folders appear when the name you type starts
-  with `.`.
+  in the folder you are typing in. **Add a folder by path…** at the bottom of
+  the menu starts one with `~/`. Click a folder (or press `Tab`) to go into
+  it; a path that ends with `/` also offers **This folder**. Each folder has a
+  button on the right: **Open** for a folder that is already a workspace,
+  **Add** for any other folder, which registers the folder as a workspace and
+  selects it. `Enter` does the same for the highlighted folder. While the next
+  folder is read, the previous list stays, dimmed. Hidden folders appear when
+  the name you type starts with `.`. The menu stays open while a folder is
+  being added, and shows the reason if adding fails.
 
 | Key                 | Action                                                 |
 | ------------------- | ------------------------------------------------------ |
 | `↑` `↓`             | Move the highlight (wraps around)                      |
 | `PageUp` `PageDown` | Move by one page                                       |
 | `Enter`             | Open the highlighted workspace, or add the folder      |
-| `Tab`               | Complete the highlighted folder name in a path         |
+| `Tab`               | Go into the highlighted folder in a path; else close   |
 | `Ctrl+D` / `⌘D`     | Add or remove the highlighted workspace from favorites |
 | `Shift+Tab` / `Esc` | Close and return focus to the workspace button         |
 
