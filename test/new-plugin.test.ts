@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -67,6 +67,47 @@ describe("createPlugin", () => {
     )
     expect(readFileSync(join(bundleDir, "cordis.patch.yml"), "utf8")).toContain(
       '    - id: my-thing\n      name: "@1outres/dsh-plugin-my-thing"\n',
+    )
+  })
+
+  it("adds the row to the end of the insert list, before the next patch entry", async () => {
+    const bundleDir = join(root, "packages", BUNDLE_DIRECTORY)
+    const patchPath = join(bundleDir, "cordis.patch.yml")
+    writeFileSync(
+      patchPath,
+      [
+        "# Rows",
+        "- insert:",
+        "    - id: first",
+        '      name: "@1outres/dsh-plugin-first"',
+        "",
+        "# Override",
+        "- id: web",
+        '  name: "@deepseek-ai/dsh-web"',
+        "  config:",
+        "    searchProvider: exa",
+        "",
+      ].join("\n"),
+    )
+
+    await createPlugin(root, "my-thing")
+
+    expect(readFileSync(patchPath, "utf8")).toBe(
+      [
+        "# Rows",
+        "- insert:",
+        "    - id: first",
+        '      name: "@1outres/dsh-plugin-first"',
+        "    - id: my-thing",
+        '      name: "@1outres/dsh-plugin-my-thing"',
+        "",
+        "# Override",
+        "- id: web",
+        '  name: "@deepseek-ai/dsh-web"',
+        "  config:",
+        "    searchProvider: exa",
+        "",
+      ].join("\n"),
     )
   })
 

@@ -106,6 +106,16 @@ function patchOf(name, packageName) {
 `
 }
 
+export function withBundleRow(patch, name, packageName) {
+  const lines = patch.split("\n")
+  const start = lines.indexOf("- insert:")
+  if (start < 0) throw new Error("the bundle patch has no insert block")
+  let end = start + 1
+  while (end < lines.length && lines[end].startsWith("    ")) end += 1
+  const row = [`    - id: ${name}`, `      name: "${packageName}"`]
+  return [...lines.slice(0, end), ...row, ...lines.slice(end)].join("\n")
+}
+
 /**
  * Create \`packages/dsh-plugin-<name>\` under \`root\` with every file the repository
  * test asks for, and add the package to the all-in-one bundle. Placeholder text
@@ -161,10 +171,7 @@ export async function createPlugin(root, name) {
       .map((key) => [key, dependencies[key]]),
   )
   await writeFile(bundleManifestPath, json(bundleManifest))
-  await writeFile(
-    patchPath,
-    `${patch.trimEnd()}\n    - id: ${name}\n      name: "${packageName}"\n`,
-  )
+  await writeFile(patchPath, withBundleRow(patch, name, packageName))
 
   return { directoryName, packageName }
 }
