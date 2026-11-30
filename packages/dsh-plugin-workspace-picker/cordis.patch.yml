@@ -1,0 +1,6 @@
+# Installs this plugin on its own (dsh plugin add @1outres/dsh-plugin-workspace-picker).
+# The @1outres/dsh-plugins bundle inserts the same "workspace-picker" row, so select
+# one bundle or the other, never both.
+- insert:
+    - id: workspace-picker
+      name: "@1outres/dsh-plugin-workspace-picker"

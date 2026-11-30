@@ -558,6 +558,18 @@ importers:
         specifier: 0.2.2-rc.5
         version: 0.2.2-rc.5(@deepseek-ai/cordis@4.1.0)
 
+  packages/dsh-plugin-workspace-picker:
+    dependencies:
+      '@deepseek-ai/cordis':
+        specifier: ~4.1.0
+        version: 4.1.0
+      '@deepseek-ai/schemastery':
+        specifier: ~3.19.0
+        version: 3.19.0
+      react:
+        specifier: ^18.2.0
+        version: 18.3.1
+
   packages/dsh-plugins:
     dependencies:
       '@1outres/dsh-plugin-advisor':
@@ -611,6 +623,9 @@ importers:
       '@1outres/dsh-plugin-task-board':
         specifier: workspace:*
         version: link:../dsh-plugin-task-board
+      '@1outres/dsh-plugin-workspace-picker':
+        specifier: workspace:*
+        version: link:../dsh-plugin-workspace-picker
 
 packages:
 

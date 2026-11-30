@@ -38,6 +38,8 @@
       name: "@1outres/dsh-plugin-task-board"
     - id: inbox
       name: "@1outres/dsh-plugin-inbox"
+    - id: workspace-picker
+      name: "@1outres/dsh-plugin-workspace-picker"
 
 # An override replaces the row's whole config, so both fields are listed.
 - id: web

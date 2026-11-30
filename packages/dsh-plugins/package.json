@@ -51,7 +51,8 @@
     "@1outres/dsh-plugin-remote": "workspace:*",
     "@1outres/dsh-plugin-restart": "workspace:*",
     "@1outres/dsh-plugin-scratchpad": "workspace:*",
-    "@1outres/dsh-plugin-task-board": "workspace:*"
+    "@1outres/dsh-plugin-task-board": "workspace:*",
+    "@1outres/dsh-plugin-workspace-picker": "workspace:*"
   },
   "dsh": {
     "bundle": {
