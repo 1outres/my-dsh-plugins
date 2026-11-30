@@ -59,8 +59,10 @@ agent reads it with `remote_target_list`.
 ## Trusted destinations
 
 List IP addresses or CIDR blocks in `trustedDestinations` to let the agent
-register hosts in those ranges without the approval card. Write the list in the
-profile patch:
+register hosts in those ranges without the approval card. Edit the list in
+**Settings → Remote hosts** in the Web UI. The page checks each entry before it
+saves it, and a change applies at once without a plugin reload. The same list
+can also be written in the profile patch:
 
 ```yaml
 - id: remote

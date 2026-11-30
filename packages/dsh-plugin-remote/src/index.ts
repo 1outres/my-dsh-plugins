@@ -22,6 +22,10 @@ export const name = "remote"
 
 export const inject = ["tools", "sessionProjections", "subagents"]
 
+interface SettingsLike {
+  configure(presentation: { auto?: boolean }, owner?: unknown): () => void
+}
+
 export { Config }
 
 /** Host half: tools, SSH and serial connections, in-memory passwords, and the card bridge. */
@@ -83,6 +87,13 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   runtimes = new RootRuntimes(host)
   new RemotePromptService(ctx, broker)
   registerTools(ctx, host)
+  ctx.inject(["settings"], (settingsCtx) => {
+    const settings = (settingsCtx as Context & { settings: SettingsLike }).settings
+    settingsCtx.effect(
+      () => settings.configure({ auto: false }, ctx.fiber),
+      "remote: settings page policy",
+    )
+  })
   ctx.inject(["webServer"], (webCtx) => {
     webCtx.effect(() => gateway.attach(webCtx.webServer), "remote: serial agent gateway")
   })
