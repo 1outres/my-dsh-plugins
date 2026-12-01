@@ -10,6 +10,7 @@ import { clockLabel } from "./format"
 import { en, ja } from "./i18n"
 import { createInboxMenus, type LabeledPreset, titleOfRow } from "./menus"
 import { createClock } from "./state/clock"
+import { createGroups, GROUPS_SERVICE } from "./state/groups"
 import { createModeStore } from "./state/mode"
 import { createShelfStore } from "./state/shelves"
 import { browserStorage, createStore } from "./state/store"
@@ -72,6 +73,8 @@ export function apply(ctx: ClientContext): void {
 
   const visibility = createVisibility()
   ctx.provide(VISIBILITY_SERVICE, visibility.service)
+  const groups = createGroups()
+  ctx.provide(GROUPS_SERVICE, groups.service)
 
   const t = ctx.locale.bind(NAMESPACE)
   const bridge = createInboxBridge(ctx)
@@ -169,10 +172,12 @@ export function apply(ctx: ClientContext): void {
       shelves,
       menuTarget: ctx.contextMenus.active,
       hidden: visibility.hidden,
+      groups: groups.groups,
     },
     viewStore,
     handlers,
     toggleShelf: (shelf) => shelves.toggle(shelf),
+    toggleGroup: (group) => shelves.toggleGroup(group),
     showMoreSettled: () => shelves.showMoreSettled(),
     searchContent: async (query, signal) => {
       const result = await ctx.sessions.search(query, signal)

@@ -12,6 +12,7 @@ function row(id: string, title: string | null, workspace: string | null = null):
     status: { kind: "idle" },
     attention: false,
     selected: false,
+    group: null,
     placement: {
       section: "active",
       returnedAt: 0,
@@ -30,7 +31,15 @@ const VIEW: InboxView = {
     snoozed: [],
     settled: [row("s", "Old cleanup", "mni-cloud")],
   },
-  count: 4,
+  groups: [
+    {
+      id: "bot:x",
+      label: "X",
+      rows: [{ ...row("g", "Bot task", "mni-cloud"), group: { id: "bot:x", label: "X" } }],
+      attention: 0,
+    },
+  ],
+  count: 5,
   attention: 0,
 }
 
@@ -48,6 +57,7 @@ describe("searchRows", () => {
     )
     expect(results.map((result) => [result.row.id, result.snippet])).toEqual([
       ["a", null],
+      ["g", null],
       ["s", null],
       ["b", "mni was mentioned"],
     ])

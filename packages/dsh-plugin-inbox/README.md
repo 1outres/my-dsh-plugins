@@ -11,6 +11,9 @@ sidebar. Every session sits in one flat list, split by what it needs from you:
 | **Snoozed** | you snoozed it and the wake time has not come                          | the earliest wake time              |
 | **Settled** | you settled it, or nothing happened in it for the auto-settle period   | the newest settle time              |
 
+Another plugin can add its own shelves below **Working** (see
+[Gather sessions into a shelf](#gather-sessions-into-a-shelf-from-another-plugin)).
+
 The goal is an empty **Active** section: settle a session when it is done for
 now, snooze it when you want to look at it later.
 
@@ -76,6 +79,45 @@ service with `ctx.inject(["inboxVisibility"], (scope) => ...)` and register
 through `scope.effect`, so the plugin keeps working when the inbox is not
 installed and unloading either plugin removes the registration. dsh-bots
 hides its bot sessions this way.
+
+## Gather sessions into a shelf from another plugin
+
+A plugin can also keep some sessions in the inbox but move them out of the
+main list into a shelf of their own. The browser half provides a second
+optional Client service, `inboxGroups`:
+
+```ts
+interface InboxGroups {
+  group(source: {
+    getSnapshot(): readonly {
+      id: string
+      label: string
+      sessionIds: readonly string[]
+    }[]
+    subscribe(listener: () => void): () => void
+  }): () => void
+}
+```
+
+`group` takes a source of groups and returns its disposer. Each group becomes
+one shelf below **Working**, with `label` as its title. A shelf starts closed,
+and the browser remembers whether you opened it by `id`, so give every group
+an id that stays the same and starts with your plugin's name.
+
+- A session of a group moves into the shelf while it would be in **Active**
+  or **Working**. Pinned, snoozed and settled sessions stay in **Pinned**,
+  **Snoozed** and **Settled**, so settling a session in a shelf moves it to
+  **Settled**.
+- The shelf title shows how many of its sessions need you, even while the
+  shelf is closed. The toggle's attention dot and the search still include
+  these sessions.
+- When two groups list the same session, the first one wins. Groups with the
+  same `id` keep the first. A session that `inboxVisibility` hides stays
+  hidden.
+
+Reach the service with `ctx.inject(["inboxGroups"], (scope) => ...)` the same
+way as `inboxVisibility`. dsh-bots gathers the Workspace sessions each bot
+manages into one shelf per bot this way.
 
 ## How it works
 

@@ -122,6 +122,13 @@ describe("client apply", () => {
     expect(typeof service?.hide).toBe("function")
   })
 
+  it("provides the groups service other plugins use to gather sessions into a shelf", () => {
+    const h = harness()
+    apply(h.ctx as never)
+    const service = h.provided.get("inboxGroups") as { group: unknown } | undefined
+    expect(typeof service?.group).toBe("function")
+  })
+
   it("starts in Workspaces when the browser remembers it", () => {
     storage.set(MODE_STORAGE_KEY, "workspaces")
     const h = harness()
