@@ -7,6 +7,7 @@ import type {
   SessionStatusLike,
   SessionStatusMap,
 } from "../src/client/types"
+import type { NotifyMute } from "../src/shared/mute"
 
 interface FakeOptions {
   body?: string
@@ -168,6 +169,7 @@ function createHarness(
   const rows = options.rows ?? { s1: { title: "Fix login", displayTitle: "Fix login" } }
   const pushRemote = fakePushRemote()
   const replaced: { url: string }[] = []
+  const provided = new Map<string, unknown>()
 
   const form = {
     getSnapshot: () => ({
@@ -194,6 +196,12 @@ function createHarness(
       if (typeof dispose === "function") effects.push(dispose)
     },
     get: (name: string) => (name === "remote.notifyPush" ? pushRemote : undefined),
+    provide: (name: string, value: unknown) => {
+      provided.set(name, value)
+      return () => {
+        provided.delete(name)
+      }
+    },
     remote: { $mount: async () => async () => {} },
     sessions: { list: { getSnapshot: () => ({ ids: Object.keys(rows), byId: rows }) } },
     uiSession: {
@@ -229,6 +237,7 @@ function createHarness(
     registrations,
     opened,
     replaced,
+    mute: () => provided.get("notifyMute") as NotifyMute,
     push(next: Record<string, SessionStatusLike>) {
       snapshot = new Map(Object.entries(next))
       for (const listener of listeners) listener()
@@ -407,6 +416,21 @@ describe("notify client half", () => {
     await flush()
 
     expect(FakeNotification.instances).toHaveLength(0)
+  })
+
+  it("skips the kinds another plugin muted through notifyMute", async () => {
+    const harness = createHarness()
+    await apply(harness.ctx)
+    harness.mute().mute({ sessions: { getSnapshot: () => new Set(["s1"]) }, kinds: ["completion"] })
+    harness.push({ s1: { running: true, completionUnread: false } })
+    harness.push({
+      s1: { running: false, completionUnread: false, pendingInteraction: approval() },
+    })
+    await flush()
+
+    expect(FakeNotification.instances.map((notification) => notification.title)).toEqual([
+      "Approval needed",
+    ])
   })
 
   it("reports a finished turn", async () => {

@@ -1,4 +1,5 @@
 import type { Context } from "@deepseek-ai/cordis"
+import type { MuteRegistry } from "../../shared/mute"
 import type { NotifyConfig } from "../../shared/types"
 import type { HostPushConfig } from "../config"
 import { NotificationDispatcher } from "../dispatcher"
@@ -22,7 +23,11 @@ export interface PushHostContext extends WatcherContext {
  * and the Remote service. The caller provides a context that has
  * `storageDomain`, `sessions`, and `sessionTitle`.
  */
-export async function installPush(ctx: Context, config: HostPushConfig): Promise<void> {
+export async function installPush(
+  ctx: Context,
+  config: HostPushConfig,
+  mute: MuteRegistry,
+): Promise<void> {
   const host = ctx as unknown as PushHostContext
   const store = new DomainPushStore(await host.storageDomain.open(PUSH_DOMAIN))
   const presence = new Presence()
@@ -50,6 +55,7 @@ export async function installPush(ctx: Context, config: HostPushConfig): Promise
     presence,
     sender,
     config: () => liveConfig(config),
+    notifies: (sessionId, kind) => mute.allows(sessionId, kind),
     logger: host.logger,
   })
   const control = new PushControl({

@@ -60,6 +60,37 @@ Screen (iPhone and iPad), the browser blocked notifications, or an error.
 `vapidSubject` is not shown in Settings. Change it in the plugin config; the
 Host half reloads and keeps the stored VAPID keys.
 
+## Mute sessions from another plugin
+
+A plugin that answers some sessions by itself can keep some notices of those
+sessions quiet. Both halves provide an optional service, `notifyMute`: the
+Host service gates Web Push, and the Client service gates the page
+notifications.
+
+```ts
+type NoticeKind = "approval" | "question" | "plan-review" | "completion"
+
+interface NotifyMute {
+  mute(rule: {
+    sessions: { getSnapshot(): ReadonlySet<string> }
+    kinds: readonly NoticeKind[]
+  }): () => void
+}
+```
+
+`mute` takes a source of session ids and the notice kinds to drop, and returns
+its disposer. Notify reads the source each time it decides, so the rule follows
+the source as it changes. A muted notice is not shown, but a notice already
+shown still closes when its request is answered. `mute` throws for an unknown
+kind or an empty `kinds` list.
+
+Reach the service with `ctx.inject(["notifyMute"], (scope) => ...)` and
+register through `scope.effect`, so the plugin keeps working when notify is
+not installed and unloading either plugin removes the rule. Register on the Host
+and in the browser to cover both delivery paths. dsh-bots mutes questions, plan
+reviews, and finished turns of its bot sessions this way, and keeps approval
+prompts.
+
 ## How it works
 
 1. The browser half subscribes to `uiSession.sessionStatus`, the per-Session

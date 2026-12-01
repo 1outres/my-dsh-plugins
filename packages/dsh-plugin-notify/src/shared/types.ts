@@ -80,8 +80,8 @@ export interface DiffOptions {
   question: boolean
   /** Notify when a turn stops running. */
   completion: boolean
-  /** Restrict notifications to Sessions the sidebar shows. */
-  notifySession?: (sessionId: string) => boolean
+  /** Decide per Session and kind; a rejected notice is not opened but still closes. */
+  notifies?: (sessionId: string, kind: NoticeKind) => boolean
 }
 
 export interface StatusDiff {

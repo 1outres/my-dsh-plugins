@@ -1,6 +1,6 @@
 import { diffStatus, formatNotice } from "../shared/notify"
 import { OPEN_SESSION_PARAM, type PwaPushMessage } from "../shared/protocol"
-import type { NoticeEvent, NotifyConfig, SessionStatusMap } from "../shared/types"
+import type { NoticeEvent, NoticeKind, NotifyConfig, SessionStatusMap } from "../shared/types"
 import type { PresenceLike } from "./push/presence"
 import { type PushSender, type PushSendResult, topicOf } from "./push/sender"
 import { type PushSubscriptionStore, subscriptionId } from "./push/store"
@@ -31,6 +31,7 @@ export interface NotificationDispatcherOptions {
   readonly presence: PresenceLike
   readonly sender: PushSender
   readonly config: () => NotifyConfig
+  readonly notifies: (sessionId: string, kind: NoticeKind) => boolean
   readonly logger: LoggerLike
   readonly now?: () => number
 }
@@ -47,6 +48,7 @@ export class NotificationDispatcher {
   readonly #presence: PresenceLike
   readonly #sender: PushSender
   readonly #config: () => NotifyConfig
+  readonly #notifies: (sessionId: string, kind: NoticeKind) => boolean
   readonly #logger: LoggerLike
   readonly #now: () => number
   readonly #timers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -59,6 +61,7 @@ export class NotificationDispatcher {
     this.#presence = options.presence
     this.#sender = options.sender
     this.#config = options.config
+    this.#notifies = options.notifies
     this.#logger = options.logger
     this.#now = options.now ?? Date.now
   }
@@ -95,6 +98,7 @@ export class NotificationDispatcher {
       approval: config.approval,
       question: config.question,
       completion: config.completion,
+      notifies: this.#notifies,
     })
     this.#previous = next
     if (!config.enabled || !config.push) return
@@ -124,6 +128,7 @@ export class NotificationDispatcher {
   async #deliver(event: NoticeEvent): Promise<void> {
     const config = this.#config()
     if (!config.enabled || !config.push) return
+    if (!this.#notifies(event.sessionId, event.kind)) return
     const spec = formatNotice(event, this.#watcher.titleOf(event.sessionId), {
       showDetail: config.showDetail,
     })

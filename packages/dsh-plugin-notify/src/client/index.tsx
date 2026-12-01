@@ -1,7 +1,8 @@
+import { createMuteRegistry, MUTE_SERVICE } from "../shared/mute"
 import { diffStatus, formatNotice, shouldNotify } from "../shared/notify"
 import type { PwaClickMessage, PwaNotificationData } from "../shared/protocol"
 import { OPEN_SESSION_PARAM, PWA_CLICK_MESSAGE } from "../shared/protocol"
-import type { NoticeSpec } from "../shared/types"
+import type { NoticeKind, NoticeSpec } from "../shared/types"
 import { CONFIG_NAMESPACE, normalizeConfig } from "./config"
 import { en, ja } from "./i18n"
 import { createBrowserPushEnvironment, createPushController, type HostPushRemote } from "./push"
@@ -73,6 +74,8 @@ const contribution = {
  */
 export async function apply(ctx: ClientContext): Promise<void> {
   const t = ctx.locale.bind(CONFIG_NAMESPACE)
+  const mute = createMuteRegistry()
+  ctx.provide(MUTE_SERVICE, mute.service)
 
   ctx.effect(() => ctx.locale.register(CONFIG_NAMESPACE, { en, ja }), "notify: dictionaries")
 
@@ -214,6 +217,9 @@ export async function apply(ctx: ClientContext): Promise<void> {
     return row !== undefined && row.origin !== "subagent"
   }
 
+  const notifies = (sessionId: string, kind: NoticeKind) =>
+    isListed(sessionId) && mute.allows(sessionId, kind)
+
   const titleOf = (sessionId: string) => {
     const row = rowOf(sessionId)
     return row?.title ?? row?.displayTitle ?? ""
@@ -228,7 +234,7 @@ export async function apply(ctx: ClientContext): Promise<void> {
       approval: config.approval,
       question: config.question,
       completion: config.completion,
-      notifySession: isListed,
+      notifies,
     })
     previous = next
     for (const tag of diff.closed) void close(tag)
