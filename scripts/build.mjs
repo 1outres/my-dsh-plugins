@@ -63,6 +63,50 @@ async function workerEntries(targetDir) {
     .map((file) => join(workerDir, file))
 }
 
+async function hostEntries(targetDir) {
+  const entriesDir = join(targetDir, "entries")
+  if (!(await fileExists(entriesDir))) return []
+  const files = await readdir(entriesDir)
+  return files
+    .filter((file) => file.endsWith(".ts"))
+    .sort()
+    .map((file) => join(entriesDir, file))
+}
+
+async function buildHostEntry(name, entry, outDir) {
+  const script = basename(entry, ".ts")
+  const label = `${name}/lib/${script}.js`
+  const options = {
+    entryPoints: [entry],
+    outfile: join(outDir, `${script}.js`),
+    bundle: true,
+    packages: "external",
+    format: "esm",
+    platform: "neutral",
+    target: "es2022",
+    logLevel: "warning",
+  }
+  if (watch) {
+    const buildContext = await context({
+      ...options,
+      plugins: [
+        {
+          name: "log-host",
+          setup(buildApi) {
+            buildApi.onEnd((result) => {
+              if (result.errors.length === 0) console.log(`rebuilt ${label}`)
+            })
+          },
+        },
+      ],
+    })
+    await buildContext.watch()
+  } else {
+    await build(options)
+    console.log(`built ${label}`)
+  }
+}
+
 /**
  * Build each `src/worker/*.ts` to `lib/<name>.js` as a classic script. A
  * service worker has no module loader: the browser evaluates the file as a
@@ -157,9 +201,16 @@ async function buildPackage(name) {
       : undefined
 
   const hasHost = await fileExists(hostEntry)
+  const extraHostEntries = await hostEntries(targetDir)
   const standalone = await standaloneEntries(targetDir)
   const workers = await workerEntries(targetDir)
-  if (!hasHost && clientEntry === undefined && standalone.length === 0 && workers.length === 0) {
+  if (
+    !hasHost &&
+    extraHostEntries.length === 0 &&
+    clientEntry === undefined &&
+    standalone.length === 0 &&
+    workers.length === 0
+  ) {
     return
   }
 
@@ -168,37 +219,8 @@ async function buildPackage(name) {
   await buildStandaloneScripts(name, standalone, outDir)
   await buildWorkerScripts(name, workers, outDir)
 
-  if (hasHost) {
-    const options = {
-      entryPoints: [hostEntry],
-      outfile: join(outDir, "index.js"),
-      bundle: true,
-      packages: "external",
-      format: "esm",
-      platform: "neutral",
-      target: "es2022",
-      logLevel: "warning",
-    }
-    if (watch) {
-      const buildContext = await context({
-        ...options,
-        plugins: [
-          {
-            name: "log-host",
-            setup(buildApi) {
-              buildApi.onEnd((result) => {
-                if (result.errors.length === 0) console.log(`rebuilt ${name}/lib/index.js`)
-              })
-            },
-          },
-        ],
-      })
-      await buildContext.watch()
-    } else {
-      await build(options)
-      console.log(`built ${name}/lib/index.js`)
-    }
-  }
+  if (hasHost) await buildHostEntry(name, hostEntry, outDir)
+  for (const entry of extraHostEntries) await buildHostEntry(name, entry, outDir)
 
   if (clientEntry !== undefined) {
     const outfile = join(outDir, "client.js")
