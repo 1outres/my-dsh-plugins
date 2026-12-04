@@ -281,4 +281,12 @@ describe("normalizeConfig", () => {
       approval: false,
     })
   })
+
+  it("waits for subagents unless the setting turns it off", () => {
+    expect(DEFAULT_CONFIG.skipCompletionWhileSubagentsRun).toBe(true)
+    expect(normalizeConfig({}).skipCompletionWhileSubagentsRun).toBe(true)
+    expect(
+      normalizeConfig({ skipCompletionWhileSubagentsRun: false }).skipCompletionWhileSubagentsRun,
+    ).toBe(false)
+  })
 })

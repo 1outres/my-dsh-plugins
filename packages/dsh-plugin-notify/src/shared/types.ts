@@ -34,6 +34,8 @@ export interface NotifyConfig {
   question: boolean
   /** Notify when a turn stops running. */
   completion: boolean
+  /** Skip a finished turn while subagents of the Session still run. */
+  skipCompletionWhileSubagentsRun: boolean
   /** Add the request reason or question text to the body. */
   showDetail: boolean
   /** Let the Host send Web Push notifications to subscribed devices. */

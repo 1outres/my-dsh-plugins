@@ -1,3 +1,4 @@
+import { type BusySessionsSource, waitsForSubagents } from "../shared/activity"
 import { diffStatus, formatNotice } from "../shared/notify"
 import { OPEN_SESSION_PARAM, type PwaPushMessage } from "../shared/protocol"
 import type { NoticeEvent, NoticeKind, NotifyConfig, SessionStatusMap } from "../shared/types"
@@ -32,6 +33,7 @@ export interface NotificationDispatcherOptions {
   readonly sender: PushSender
   readonly config: () => NotifyConfig
   readonly notifies: (sessionId: string, kind: NoticeKind) => boolean
+  readonly subagents: BusySessionsSource
   readonly logger: LoggerLike
   readonly now?: () => number
 }
@@ -40,7 +42,8 @@ export interface NotificationDispatcherOptions {
  * Turns watcher status changes into Web Push messages. The gates read the
  * live config on every decision, because volatile settings change without a
  * restart. Pending interactions wait for a short delay so an automatic
- * answerer can settle them first.
+ * answerer can settle them first. A finished turn waits for the subagents of
+ * its Session when the setting asks for it.
  */
 export class NotificationDispatcher {
   readonly #watcher: SessionStatusSource
@@ -49,6 +52,7 @@ export class NotificationDispatcher {
   readonly #sender: PushSender
   readonly #config: () => NotifyConfig
   readonly #notifies: (sessionId: string, kind: NoticeKind) => boolean
+  readonly #subagents: BusySessionsSource
   readonly #logger: LoggerLike
   readonly #now: () => number
   readonly #timers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -62,6 +66,7 @@ export class NotificationDispatcher {
     this.#sender = options.sender
     this.#config = options.config
     this.#notifies = options.notifies
+    this.#subagents = options.subagents
     this.#logger = options.logger
     this.#now = options.now ?? Date.now
   }
@@ -98,7 +103,7 @@ export class NotificationDispatcher {
       approval: config.approval,
       question: config.question,
       completion: config.completion,
-      notifies: this.#notifies,
+      notifies: (sessionId, kind) => this.#allows(config, sessionId, kind),
     })
     this.#previous = next
     if (!config.enabled || !config.push) return
@@ -128,7 +133,7 @@ export class NotificationDispatcher {
   async #deliver(event: NoticeEvent): Promise<void> {
     const config = this.#config()
     if (!config.enabled || !config.push) return
-    if (!this.#notifies(event.sessionId, event.kind)) return
+    if (!this.#allows(config, event.sessionId, event.kind)) return
     const spec = formatNotice(event, this.#watcher.titleOf(event.sessionId), {
       showDetail: config.showDetail,
     })
@@ -176,6 +181,13 @@ export class NotificationDispatcher {
         this.#warnOnce(subscription.endpoint, result.failed)
       }
     }
+  }
+
+  #allows(config: NotifyConfig, sessionId: string, kind: NoticeKind): boolean {
+    return (
+      this.#notifies(sessionId, kind) &&
+      !waitsForSubagents(config, this.#subagents.getSnapshot(), sessionId, kind)
+    )
   }
 
   #warnOnce(

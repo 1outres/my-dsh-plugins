@@ -54,6 +54,10 @@ export interface SessionLike {
   readonly header: SessionHeaderLike
 }
 
+export interface AgentLike {
+  readonly id: string
+}
+
 export interface SessionTitleSnapshotLike {
   readonly title: string
 }

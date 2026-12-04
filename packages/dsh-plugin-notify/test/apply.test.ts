@@ -7,6 +7,7 @@ import type {
   SessionStatusLike,
   SessionStatusMap,
 } from "../src/client/types"
+import type { ActivityFrame } from "../src/shared/activity"
 import type { NotifyMute } from "../src/shared/mute"
 
 interface FakeOptions {
@@ -150,6 +151,54 @@ function fakePushRemote(): FakePushRemote {
   }
 }
 
+interface FakeActivityStream {
+  push(frame: ActivityFrame): void
+  readonly disposed: () => boolean
+}
+
+function fakeActivityRemote() {
+  const streams: FakeActivityStream[] = []
+  return {
+    streams,
+    watch: () => {
+      const frames: ActivityFrame[] = []
+      let wake: (() => void) | undefined
+      let disposed = false
+      const settle = () => {
+        const resolve = wake
+        wake = undefined
+        resolve?.()
+      }
+      streams.push({
+        push: (frame) => {
+          frames.push(frame)
+          settle()
+        },
+        disposed: () => disposed,
+      })
+      return {
+        dispose: () => {
+          disposed = true
+          settle()
+        },
+        async *[Symbol.asyncIterator]() {
+          for (;;) {
+            const frame = frames.shift()
+            if (frame !== undefined) {
+              yield frame
+              continue
+            }
+            if (disposed) return
+            await new Promise<void>((resolve) => {
+              wake = resolve
+            })
+          }
+        },
+      }
+    },
+  }
+}
+
 function approval(key = "approval:1"): SessionStatusLike["pendingInteraction"] {
   return { key, kind: "approval", toolName: "bash", reason: "escalate sandbox" }
 }
@@ -168,6 +217,8 @@ function createHarness(
   const registrations: { id?: string; name: string }[] = []
   const rows = options.rows ?? { s1: { title: "Fix login", displayTitle: "Fix login" } }
   const pushRemote = fakePushRemote()
+  const activityRemote = fakeActivityRemote()
+  const mounted: unknown[] = []
   const replaced: { url: string }[] = []
   const provided = new Map<string, unknown>()
 
@@ -195,14 +246,24 @@ function createHarness(
       const dispose = effect()
       if (typeof dispose === "function") effects.push(dispose)
     },
-    get: (name: string) => (name === "remote.notifyPush" ? pushRemote : undefined),
+    get: (name: string) =>
+      name === "remote.notifyPush"
+        ? pushRemote
+        : name === "remote.notifyActivity"
+          ? activityRemote
+          : undefined,
     provide: (name: string, value: unknown) => {
       provided.set(name, value)
       return () => {
         provided.delete(name)
       }
     },
-    remote: { $mount: async () => async () => {} },
+    remote: {
+      $mount: async (contribution: unknown) => {
+        mounted.push(contribution)
+        return async () => {}
+      },
+    },
     sessions: { list: { getSnapshot: () => ({ ids: Object.keys(rows), byId: rows }) } },
     uiSession: {
       sessionStatus: {
@@ -234,6 +295,14 @@ function createHarness(
   return {
     ctx: ctx as unknown as ClientContext,
     pushRemote,
+    mounted,
+    activityStreams: activityRemote.streams,
+    async activity(busy: string[]) {
+      const stream = activityRemote.streams.at(-1)
+      if (stream === undefined) throw new Error("the activity stream is not open")
+      stream.push({ busy })
+      await flush()
+    },
     registrations,
     opened,
     replaced,
@@ -443,6 +512,95 @@ describe("notify client half", () => {
     expect(FakeNotification.instances).toHaveLength(1)
     expect(FakeNotification.instances[0]?.title).toBe("Turn finished")
     expect(FakeNotification.instances[0]?.options.body).toBe("Fix login")
+  })
+
+  it("holds a finished turn while subagents of the Session still run", async () => {
+    const harness = createHarness()
+    await apply(harness.ctx)
+    await harness.activity(["s1"])
+    harness.push({ s1: { running: true, completionUnread: false } })
+    harness.push({ s1: { running: false, completionUnread: false } })
+    await flush()
+
+    expect(FakeNotification.instances).toHaveLength(0)
+  })
+
+  it("reports the finished turn that ends after the last subagent", async () => {
+    const harness = createHarness()
+    await apply(harness.ctx)
+    await harness.activity(["s1"])
+    harness.push({ s1: { running: true, completionUnread: false } })
+    harness.push({ s1: { running: false, completionUnread: false } })
+    await harness.activity([])
+    harness.push({ s1: { running: true, completionUnread: false } })
+    harness.push({ s1: { running: false, completionUnread: false } })
+    await flush()
+
+    expect(FakeNotification.instances.map((notification) => notification.title)).toEqual([
+      "Turn finished",
+    ])
+  })
+
+  it("does not hold a finished turn before the first activity snapshot", async () => {
+    const harness = createHarness()
+    await apply(harness.ctx)
+    harness.push({ s1: { running: true, completionUnread: false } })
+    harness.push({ s1: { running: false, completionUnread: false } })
+    await flush()
+
+    expect(FakeNotification.instances.map((notification) => notification.title)).toEqual([
+      "Turn finished",
+    ])
+  })
+
+  it("still raises approvals of a Session whose subagents run", async () => {
+    const harness = createHarness()
+    await apply(harness.ctx)
+    await harness.activity(["s1"])
+    harness.push({ s1: { running: true, completionUnread: false, pendingInteraction: approval() } })
+    await flush()
+
+    expect(FakeNotification.instances.map((notification) => notification.title)).toEqual([
+      "Approval needed",
+    ])
+  })
+
+  it("reports a finished turn of a busy Session when the setting is off", async () => {
+    const harness = createHarness({ config: { skipCompletionWhileSubagentsRun: false } })
+    await apply(harness.ctx)
+    await harness.activity(["s1"])
+    harness.push({ s1: { running: true, completionUnread: false } })
+    harness.push({ s1: { running: false, completionUnread: false } })
+    await flush()
+
+    expect(FakeNotification.instances.map((notification) => notification.title)).toEqual([
+      "Turn finished",
+    ])
+  })
+
+  it("mounts the activity stream with the push methods in one contribution", async () => {
+    const harness = createHarness()
+    await apply(harness.ctx)
+
+    expect(harness.mounted).toHaveLength(1)
+    const contribution = harness.mounted[0] as {
+      package: string
+      descriptors: readonly { service: string; method: string; mode?: string }[]
+    }
+    expect(contribution.package).toBe("@1outres/dsh-plugin-notify")
+    expect(
+      contribution.descriptors.find((descriptor) => descriptor.service === "notifyActivity"),
+    ).toMatchObject({ method: "watch", mode: "stream" })
+  })
+
+  it("closes the activity stream on teardown", async () => {
+    const harness = createHarness()
+    await apply(harness.ctx)
+    await flush()
+
+    harness.dispose()
+
+    expect(harness.activityStreams[0]?.disposed()).toBe(true)
   })
 
   it("keeps every notification closed on teardown", async () => {
