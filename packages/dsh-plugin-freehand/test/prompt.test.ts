@@ -1,0 +1,156 @@
+import { describe, expect, it } from "vitest"
+import {
+  contextBlock,
+  FREEHAND_PROMPT,
+  IMAGE_PART,
+  INTERACTIVE_NOTE,
+  instructionDirectories,
+  PROJECT_FILE_NAMES,
+  renderPrompt,
+  TRANSCRIPT_RULES,
+} from "../src/core/prompt"
+import type { ContextBlockInput } from "../src/core/types"
+
+describe("system prompt", () => {
+  it("keeps Freehand's prompt.md word for word", () => {
+    expect(FREEHAND_PROMPT).toBe(
+      "You are a coding agent. You run inside a minimal framework: one loop that sends this conversation to you, executes the tools you call, and appends their results. Nothing else is decided for you. How you approach the task, how you use your context, and so on are all yours to manage. We do not restrict how you complete the task; your goal is to complete it as efficiently and accurately as possible, giving it your best effort.\n\nTool: bash.\n\nYour editable context is stored in {transcript_path}. The framework writes it after every turn. You can edit it to remove, shorten or reorganize anything; if the file changes, your version is what gets sent next. Good context management should reduce overhead and remove irrelevant information from the context so you can stay more focused and do better work. To view an image, add it as {image_part} to {transcript_path}; you will see it on the next turn.\n\nAfter each turn the framework appends one line with the turn number, the current context size, tokens and cost so far, and elapsed time. When the task is done, reply without calling a tool: that reply ends the task, so say what was produced and where.\n",
+    )
+  })
+
+  it("fills in the transcript path and the image item format", () => {
+    const prompt = renderPrompt({
+      transcriptPath: "/home/me/.dsh/freehand/s1/transcript.json",
+      interactive: false,
+    })
+    expect(prompt).not.toContain("{transcript_path}")
+    expect(prompt).not.toContain("{image_part}")
+    expect(prompt).toContain(
+      "Your editable context is stored in /home/me/.dsh/freehand/s1/transcript.json. ",
+    )
+    expect(prompt).toContain(
+      `To view an image, add it as ${IMAGE_PART} to /home/me/.dsh/freehand/s1/transcript.json; you will see it on the next turn.`,
+    )
+    expect(IMAGE_PART).toBe(
+      'a user item with the block {"type": "image", "path": "/absolute/file.png"}',
+    )
+  })
+
+  it("keeps a dollar sign in the transcript path as it is", () => {
+    const prompt = renderPrompt({
+      transcriptPath: "/home/$&me/$1/transcript.json",
+      interactive: false,
+    })
+    expect(prompt).toContain("stored in /home/$&me/$1/transcript.json. ")
+  })
+
+  it("adds the transcript rules as one paragraph after prompt.md", () => {
+    const prompt = renderPrompt({ transcriptPath: "/t.json", interactive: false })
+    expect(prompt.endsWith(`where.\n\n${TRANSCRIPT_RULES}\n`)).toBe(true)
+    expect(TRANSCRIPT_RULES).not.toContain("\n")
+  })
+
+  it("adds Freehand's interactive note in an interactive session", () => {
+    const prompt = renderPrompt({ transcriptPath: "/t.json", interactive: true })
+    expect(prompt.endsWith(`${TRANSCRIPT_RULES}\n${INTERACTIVE_NOTE}`)).toBe(true)
+    expect(INTERACTIVE_NOTE).toBe(
+      "\nThis is an interactive session with a person. A reply without a tool call ends your turn and is shown to them; their next message continues the session.\n",
+    )
+  })
+})
+
+const environment: ContextBlockInput["environment"] = {
+  cwd: "/work/app",
+  os: "Linux 6.18.0",
+  machine: "x86_64",
+  shell: "zsh",
+  commandShell: "bash -c",
+  date: "2026-12-04",
+  gitRoot: null,
+}
+
+describe("first message context", () => {
+  it("holds the environment alone when there are no instructions", () => {
+    expect(
+      contextBlock({
+        environment,
+        userInstructions: null,
+        projectInstructions: [],
+        maxChars: 40000,
+      }),
+    ).toBe(
+      "<context>\n<environment>\ncwd: /work/app\nos: Linux 6.18.0 (x86_64)\nshell: zsh (commands run in bash -c)\ndate: 2026-12-04\n</environment>\n</context>\n\n",
+    )
+  })
+
+  it("names the git repository and adds user and project instructions in order", () => {
+    expect(
+      contextBlock({
+        environment: { ...environment, gitRoot: "/work" },
+        userInstructions: { path: "/home/me/.dsh/AGENTS.md", text: "\nBe brief.\n" },
+        projectInstructions: [
+          { path: "/work/AGENTS.md", text: "Use pnpm." },
+          { path: "/work/app/CLAUDE.md", text: "Run tests." },
+        ],
+        maxChars: 40000,
+      }),
+    ).toBe(
+      [
+        "<context>",
+        "<environment>",
+        "cwd: /work/app",
+        "os: Linux 6.18.0 (x86_64)",
+        "shell: zsh (commands run in bash -c)",
+        "date: 2026-12-04",
+        "git repository: /work",
+        "</environment>",
+        '<user_instructions path="/home/me/.dsh/AGENTS.md">',
+        "Be brief.",
+        "</user_instructions>",
+        '<project_instructions path="/work/AGENTS.md">',
+        "Use pnpm.",
+        "</project_instructions>",
+        '<project_instructions path="/work/app/CLAUDE.md">',
+        "Run tests.",
+        "</project_instructions>",
+        "</context>",
+        "",
+        "",
+      ].join("\n"),
+    )
+  })
+
+  it("cuts a long instruction file and names the full file", () => {
+    const block = contextBlock({
+      environment,
+      userInstructions: { path: "/u/AGENTS.md", text: "abcdef" },
+      projectInstructions: [],
+      maxChars: 4,
+    })
+    expect(block).toContain(
+      '<user_instructions path="/u/AGENTS.md">\nabcd\n…[truncated; full file: /u/AGENTS.md]\n</user_instructions>',
+    )
+  })
+})
+
+describe("instruction directories", () => {
+  it("lists the directories from the repository root down to cwd", () => {
+    expect(instructionDirectories("/work/app/src", "/work")).toEqual([
+      "/work",
+      "/work/app",
+      "/work/app/src",
+    ])
+  })
+
+  it("uses cwd alone outside a repository", () => {
+    expect(instructionDirectories("/work/app/", null)).toEqual(["/work/app"])
+  })
+
+  it("handles the file system root as the repository root", () => {
+    expect(instructionDirectories("/a", "/")).toEqual(["/", "/a"])
+  })
+
+  it("looks for AGENTS.md before CLAUDE.md", () => {
+    expect(PROJECT_FILE_NAMES).toEqual(["AGENTS.md", "CLAUDE.md"])
+  })
+})

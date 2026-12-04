@@ -1,0 +1,56 @@
+import type { PresetDefinition } from "@deepseek-ai/dsh-agent-preset-registry"
+import { describe, expect, it } from "vitest"
+import { Config } from "../src/config"
+import { apply, inject, name } from "../src/index"
+import { AGENT_ENTRY, PRESET_ID, presetDefinition } from "../src/preset"
+
+function contextOf() {
+  const registered: PresetDefinition[] = []
+  const cleanups: (() => Promise<void>)[] = []
+  let unregistered = 0
+  const ctx = {
+    agentPresets: {
+      register: async (definition: PresetDefinition) => {
+        registered.push(definition)
+        return async () => {
+          unregistered += 1
+        }
+      },
+    },
+    effect: (execute: () => Promise<() => Promise<void>>) => {
+      const disposer = execute()
+      cleanups.push(async () => (await disposer)())
+      return async () => {}
+    },
+  }
+  return { ctx, registered, cleanups, unregistered: () => unregistered }
+}
+
+describe("freehand plugin entry", () => {
+  it("declares its name and the registry it needs", () => {
+    expect(name).toBe("freehand")
+    expect(inject).toEqual(["agentPresets"])
+  })
+
+  it("registers the freehand preset for as long as the plugin runs", async () => {
+    const { ctx, registered, cleanups, unregistered } = contextOf()
+    const config = Config({ bashTimeoutSeconds: 30 })
+    apply(ctx as never, config)
+    await Promise.resolve()
+
+    expect(registered).toEqual([presetDefinition(config)])
+    for (const cleanup of cleanups) await cleanup()
+    expect(unregistered()).toBe(1)
+  })
+})
+
+describe("freehand preset", () => {
+  it("mounts the agent entry as its only plugin with the plugin config", () => {
+    const config = Config({ toolOutputMaxChars: 1000 })
+    const definition = presetDefinition(config)
+    expect(definition.id).toBe(PRESET_ID)
+    expect(definition.name).toBe("Freehand")
+    expect(definition.plugins).toEqual([{ id: "agent", name: AGENT_ENTRY, config }])
+    expect(AGENT_ENTRY).toBe("@1outres/dsh-plugin-freehand/agent")
+  })
+})
