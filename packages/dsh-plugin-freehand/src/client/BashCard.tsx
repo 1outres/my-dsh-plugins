@@ -1,7 +1,8 @@
-import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useMemo, useRef } from "react"
 import { failureLabel, numbered, outputLines, promptLabel } from "./card"
-import { browserClipboardPage, writeClipboard } from "./clipboard"
+import { Icon } from "./Icon"
 import type { Disclosure, FreehandBashCard, Translate } from "./types"
+import { useClipboardCopy } from "./use-clipboard-copy"
 
 export interface BashCardProps {
   readonly card: FreehandBashCard
@@ -9,8 +10,6 @@ export interface BashCardProps {
   readonly useDisclosure: () => Disclosure
   readonly inspect?: (() => void) | undefined
 }
-
-const COPIED_MS = 1000
 
 export function BashCard({ card, t, useDisclosure, inspect }: BashCardProps): React.JSX.Element {
   const { expanded, toggle } = useDisclosure()
@@ -137,40 +136,5 @@ function Terminal({ card, failure, t }: TerminalProps): React.JSX.Element {
         </div>
       )}
     </div>
-  )
-}
-
-function useClipboardCopy(
-  text: string,
-  host: RefObject<HTMLDivElement | null>,
-): { copied: boolean; onCopy: () => void } {
-  const [copied, setCopied] = useState(false)
-  useEffect(() => {
-    if (!copied) return undefined
-    const timer = window.setTimeout(() => setCopied(false), COPIED_MS)
-    return () => window.clearTimeout(timer)
-  }, [copied])
-  const onCopy = useCallback(() => {
-    const element = host.current
-    if (element === null) return
-    writeClipboard(text, browserClipboardPage(), element).then(setCopied, () => setCopied(false))
-  }, [text, host])
-  return { copied, onCopy }
-}
-
-function Icon({
-  glyph,
-  size,
-  className,
-}: {
-  glyph: string
-  size: number
-  className?: string
-}): React.JSX.Element {
-  const id = `dsw-icon-${glyph}-regular`
-  return (
-    <svg width={size} height={size} className={className} data-icon={id} aria-hidden="true">
-      <use href={`#${id}`} />
-    </svg>
   )
 }

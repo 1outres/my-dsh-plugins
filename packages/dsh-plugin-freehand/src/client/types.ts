@@ -82,6 +82,7 @@ export interface ClientLogger {
 
 export interface ClientContext {
   effect(effect: () => () => void, label?: string): void
+  inject(deps: string[], callback: (scope: unknown) => void): void
   on(event: string, listener: (key: string) => void): () => void
   readonly slots: SlotsService
   readonly locale: LocaleService

@@ -6,7 +6,14 @@ import { image } from "./nodes"
 
 const plan: EditPlan = {
   operations: [
-    { kind: "replace-tool-result", seq: 4, content: [{ type: "text", text: "short" }] },
+    {
+      kind: "replace-tool-result",
+      seq: 4,
+      content: [
+        { type: "text", text: "see" },
+        { type: "image-from-path", path: "/a.png" },
+      ],
+    },
     {
       kind: "replace-user",
       startSeq: 1,
@@ -42,7 +49,11 @@ describe("resolved plan", () => {
     ])
     expect(resolvePlan(plan, images)).toEqual({
       operations: [
-        plan.operations[0],
+        {
+          kind: "replace-tool-result",
+          seq: 4,
+          content: [{ type: "text", text: "see" }, image("sha256:a")],
+        },
         {
           kind: "replace-user",
           startSeq: 1,

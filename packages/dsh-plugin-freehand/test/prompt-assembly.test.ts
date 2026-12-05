@@ -29,6 +29,7 @@ function assemble() {
   registerPrompt(scope.ctx.systemPrompt, {
     transcriptPath: (agent) => `/home/me/.dsh/freehand/${agent.id}/transcript.json`,
     workingDirectory: (agent) => `/work/${agent.id}`,
+    progressUpdates: true,
   })
   return systemPrompt.assemble({ scope: key, agent: { id: "s1" } as never })
 }
@@ -47,6 +48,7 @@ function assembleWithDelegation(applyShadow: boolean) {
   registerPrompt(preset.ctx.systemPrompt, {
     transcriptPath: (agent) => `/home/me/.dsh/freehand/${agent.id}/transcript.json`,
     workingDirectory: (agent) => `/work/${agent.id}`,
+    progressUpdates: true,
   })
   preset.ctx.systemPrompt.context({
     name: "subagent:identity",
@@ -69,6 +71,7 @@ describe("the freehand system prompt", () => {
         text: renderPrompt({
           transcriptPath: "/home/me/.dsh/freehand/s1/transcript.json",
           interactive: true,
+          progressUpdates: true,
           workingDirectory: "/work/s1",
         }),
         interpolate: false,

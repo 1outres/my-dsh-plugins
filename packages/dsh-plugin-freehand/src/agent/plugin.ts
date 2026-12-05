@@ -5,7 +5,7 @@ import type {} from "@deepseek-ai/dsh-attachment"
 import { createUserMessage, type UserMessage } from "@deepseek-ai/dsh-llm"
 import type {} from "@deepseek-ai/dsh-sandbox-policy"
 import { scopeOf, scopeTarget } from "@deepseek-ai/dsh-scope"
-import type { Session } from "@deepseek-ai/dsh-session"
+import type { Session, SessionEventInput } from "@deepseek-ai/dsh-session"
 import type { ProjectionHandle } from "@deepseek-ai/dsh-session-projection"
 import type {} from "@deepseek-ai/dsh-shell"
 import type {} from "@deepseek-ai/dsh-shell-env"
@@ -18,6 +18,8 @@ import { ToolExecutionPipeline } from "@deepseek-ai/dsh-tools/pipeline"
 import type {} from "@deepseek-ai/dsh-working-directory"
 import type { FreehandConfig } from "../config"
 import { sessionPaths } from "../core/files"
+import { PROGRESS_REMINDER, type ProgressState, reminderDue } from "../core/progress"
+import { CUT_OFF_NOTE, INTERRUPT_NOTE, type ReplyState } from "../core/replies"
 import type { ResolvedEdit, UsageState } from "../core/types"
 import { AgentActivations } from "./activations"
 import { type BashCallPorts, createBashTool } from "./bash-tool"
@@ -32,12 +34,25 @@ import { imageSupport, importImage } from "./images"
 import { statusLine, usageProjection } from "./meter"
 import { type FailureKey, FailureNotices } from "./notices"
 import { messageOf, readCommandOutput } from "./output"
+import { progressProjection } from "./progress"
 import { registerPrompt, shadowAgentContexts } from "./prompt"
+import { repliesProjection } from "./replies"
+import { EditHistory, handleRequestError, pendingEdit, type RevertPorts } from "./revert"
 import { SandboxNotices } from "./sandbox"
 import { SerialQueue } from "./serial"
-import { CONTEXT_SOURCE, EDIT_SOURCE, NOTE_SUMMARY } from "./sources"
+import {
+  CONTEXT_SOURCE,
+  EDIT_SOURCE,
+  NOTE_SOURCE,
+  NOTE_SUMMARY,
+  PROGRESS_SOURCE,
+  PROGRESS_SUMMARY,
+  REVERT_SOURCE,
+  REVERT_SUMMARY,
+} from "./sources"
 import { createStepFilter } from "./steps"
 import { surfaceNodes } from "./surface"
+import { interruptedByUser, withInterruptedText } from "./tool-abort"
 import { type SyncMode, syncTranscript, type TranscriptPorts } from "./transcript-sync"
 import { writtenStateStore } from "./written-state"
 
@@ -66,10 +81,13 @@ interface Wiring {
   readonly config: FreehandConfig
   readonly host: HostPorts
   readonly usage: ProjectionHandle<UsageState>
+  readonly progress: ProjectionHandle<ProgressState> | null
+  readonly replies: ProjectionHandle<ReplyState>
   readonly syncs: SerialQueue
   readonly sandboxNotices: SandboxNotices
   readonly bridge: BridgeProvider | null
   readonly failures: FailureNotices
+  readonly reverts: EditHistory
 }
 
 interface SyncRequest {
@@ -86,6 +104,10 @@ export async function wireAgentEntry(
   host: HostPorts,
 ): Promise<void> {
   const usage = await ctx.sessionProjections.register(usageProjection)
+  const progress = config.progressUpdates
+    ? await ctx.sessionProjections.register(progressProjection)
+    : null
+  const replies = await ctx.sessionProjections.register(repliesProjection)
   const scope = scopeOf(ctx)
   const reachable = bridgeTools(ctx.tools, scope, config.bridge.deny)
   const pipeline = new ToolExecutionPipeline(ctx, {
@@ -108,14 +130,18 @@ export async function wireAgentEntry(
     config,
     host,
     usage,
+    progress,
+    replies,
     syncs: new SerialQueue(),
     sandboxNotices: new SandboxNotices(),
     bridge,
     failures,
+    reverts: new EditHistory(),
   }
   registerPrompt(ctx.systemPrompt, {
     transcriptPath: (agent) => pathsOf(wiring, agent.session).transcript,
     workingDirectory: (agent) => ctx.workingDirectory.get(agent.session),
+    progressUpdates: config.progressUpdates,
   })
   ctx.tools.restrict({ allow: [] })
   const tool = createBashTool({
@@ -142,7 +168,32 @@ export async function wireAgentEntry(
     activations.status(agent, status)
     if (status === "idle") void syncWhenIdle(wiring, agent)
   })
-  ctx.on("agent/disposed", ({ agent }) => activations.disposed(agent))
+  ctx.on("agent/disposed", ({ agent }) => {
+    activations.disposed(agent)
+    wiring.reverts.clear(agent.session.id)
+  })
+  ctx.on("agent/assistant-stream", ({ agent, frame }) => {
+    if (frame.type !== "end" || frame.outcome.kind !== "committed") return
+    if (frame.outcome.eventType !== "assistant/message") return
+    wiring.reverts.clear(agent.session.id)
+  })
+  ctx.on("agent/request-error", ({ agent, failure }, next) => {
+    const action = handleRequestError(
+      wiring.reverts,
+      agent.session,
+      revertPorts(wiring, agent.session),
+      failure,
+    )
+    return action === null ? next() : Promise.resolve(action)
+  })
+  ctx.on("tools/post-execute", async (exec, result, next) => {
+    const decision = await next()
+    return interruptedByUser(exec, result) ? withInterruptedText(decision) : decision
+  })
+  ctx.on("agent/turn-stopping", ({ agent }) => {
+    if (!replies.stateOf(agent.session).cutOff) return
+    agent.steer(harnessNote(CUT_OFF_NOTE, "The model response was cut off"))
+  })
   ctx.effect(() => () => activations.releaseAll(), "freehand.agents")
   ctx.on(
     "agent/pre-step",
@@ -150,6 +201,8 @@ export async function wireAgentEntry(
       droppedSources: new Set(config.droppedReminderSources),
       contextMessage: (agent, signal) => contextMessage(wiring, agent, signal),
       syncTranscript: (agent, signal) => syncBeforeStep(wiring, agent, signal),
+      interruptMessage: (agent, step) => interruptNote(wiring, agent, step),
+      progressMessage: (agent) => progressMessage(wiring, agent),
     }),
     { prepend: true },
   )
@@ -240,6 +293,31 @@ async function syncWhenIdle(wiring: Wiring, agent: Agent): Promise<void> {
   }
 }
 
+async function progressMessage(wiring: Wiring, agent: Agent): Promise<UserMessage | null> {
+  const state = wiring.progress?.stateOf(agent.session)
+  if (state === undefined || !reminderDue(state, wiring.host.clock.now())) return null
+  return createUserMessage({
+    content: [{ type: "text", text: PROGRESS_REMINDER }],
+    source: { kind: PROGRESS_SOURCE, form: "notice", summary: PROGRESS_SUMMARY },
+  })
+}
+
+async function interruptNote(
+  wiring: Wiring,
+  agent: Agent,
+  step: number,
+): Promise<UserMessage | null> {
+  if (step !== 1 || !wiring.replies.stateOf(agent.session).previousTurnEndedByUser) return null
+  return harnessNote(INTERRUPT_NOTE, "The person interrupted the previous turn")
+}
+
+function harnessNote(text: string, summary: string): UserMessage {
+  return createUserMessage({
+    content: [{ type: "text", text }],
+    source: { kind: NOTE_SOURCE, form: "notice", summary },
+  })
+}
+
 function noteMessage(note: string): UserMessage {
   return createUserMessage({
     content: [{ type: "text", text: note }],
@@ -282,9 +360,27 @@ function transcriptPorts(wiring: Wiring, request: SyncRequest): TranscriptPorts 
         },
         edit,
       )
-      if (batch.inputs.length > 0) session.append(batch.inputs)
+      const events = batch.inputs.length > 0 ? session.append(batch.inputs) : []
+      wiring.reverts.record(session.id, pendingEdit(batch.undo, events))
       request.deliver(batch.deferred)
     },
+  }
+}
+
+function revertPorts(wiring: Wiring, session: Session): RevertPorts {
+  const { ctx } = wiring
+  return {
+    session,
+    estimate: (message) => ctx.tokenMeter.estimateMessage(message),
+    newMessage: (content, source) => createUserMessage({ content, source }),
+    note: (text: string): SessionEventInput => [
+      "user/message",
+      createUserMessage({
+        content: [{ type: "text", text }],
+        source: { kind: REVERT_SOURCE, form: "notice", summary: REVERT_SUMMARY },
+      }),
+      { surfaceOp: "append" },
+    ],
   }
 }
 

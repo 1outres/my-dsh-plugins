@@ -74,11 +74,23 @@ export function developer(seq: number, ...content: ContentBlock[]): SurfaceNode 
 }
 
 export function user(seq: number, ...content: ContentBlock[]): SurfaceNode {
+  return userFrom(seq, { kind: "user" }, ...content)
+}
+
+export function sourceKind(kind: string): UserMessage["source"] {
+  return { kind } as UserMessage["source"]
+}
+
+export function userFrom(
+  seq: number,
+  source: UserMessage["source"],
+  ...content: ContentBlock[]
+): SurfaceNode {
   const message: UserMessage = {
     id: messageId(seq),
     role: "user",
     content,
-    source: { kind: "user" },
+    source,
   }
   return { seq, kind: "user", message }
 }

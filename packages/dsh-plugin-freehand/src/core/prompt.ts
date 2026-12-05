@@ -1,3 +1,4 @@
+import { PROGRESS_PROMPT } from "./progress"
 import type {
   ContextBlockInput,
   EnvironmentFacts,
@@ -19,10 +20,10 @@ export const FREEHAND_PROMPT = [
 ].join("\n")
 
 export const IMAGE_PART =
-  'a user item with the block {"type": "image", "path": "/absolute/file.png"}'
+  'a user or tool item with the block {"type": "image", "path": "/absolute/file.png"}'
 
 export const TRANSCRIPT_RULES =
-  'The file holds {"items": [...]}; each item has an "id", a "role" and "content" blocks. An "id" is a label of the item, not its position and not an order. While a command runs, the file does not hold the current turn; its items are kept after your edited items. You can change the content of user and tool items and remove items. A removed item needs a kept user item next to it or one new user item (with no "id") in its place, and new user items can also go at the end. Keep every other item as it is and in its order, and remove a tool call only together with its result. If an edit breaks these rules, the framework lists every problem and keeps the previous transcript.'
+  'The file holds {"items": [...]}; each item has an "id", a "role" and "content" blocks. An "id" is a label of the item, not its position and not an order. While a command runs, the file does not hold the current turn; its items are kept after your edited items. You can change the content of user and tool items (text, image and file blocks) and remove items. A removed item needs a kept user item next to it or one new user item (with no "id") in its place, and new user items can also go at the end. A user item with a "from" field did not come from the person; it names where it came from, so keep it as it is. Keep every other item as it is and in its order, and remove a tool call only together with its result. If an edit breaks these rules, the framework lists every problem and keeps the previous transcript.'
 
 export const INTERACTIVE_NOTE =
   "\nThis is an interactive session with a person. A reply without a tool call ends your turn and is shown to them; their next message continues the session.\n"
@@ -50,7 +51,9 @@ export function renderPrompt(input: PromptInput): string {
     () => input.transcriptPath,
   ).replaceAll("{image_part}", () => IMAGE_PART)
   const workingDirectory = `Working directory: ${input.workingDirectory}\n`
-  return `${prompt}\n${TRANSCRIPT_RULES}\n\n${workingDirectory}${input.interactive ? INTERACTIVE_NOTE : ""}`
+  const note = input.interactive ? INTERACTIVE_NOTE : ""
+  const progress = input.progressUpdates ? PROGRESS_PROMPT : ""
+  return `${prompt}\n${TRANSCRIPT_RULES}\n\n${workingDirectory}${note}${progress}`
 }
 
 const SANDBOX_DESCRIPTIONS: Readonly<Record<SandboxMode, string>> = {

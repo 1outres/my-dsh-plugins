@@ -72,7 +72,8 @@ export type WrittenBlock =
 export type EditedBlock = WrittenBlock | ImagePathItemBlock
 
 export type TranscriptItem<Block = WrittenBlock> =
-  | { id: number; role: "user" | "assistant" | "developer"; content: Block[] }
+  | { id: number; role: "user"; from?: string; content: Block[] }
+  | { id: number; role: "assistant" | "developer"; content: Block[] }
   | { id: number; role: "tool"; toolCallId: string; content: Block[] }
 
 export interface TranscriptDocument {
@@ -80,7 +81,8 @@ export interface TranscriptDocument {
 }
 
 export type EditedItem =
-  | { id: number | null; role: "user" | "assistant" | "developer"; content: EditedBlock[] }
+  | { id: number | null; role: "user"; from?: string; content: EditedBlock[] }
+  | { id: number | null; role: "assistant" | "developer"; content: EditedBlock[] }
   | { id: number | null; role: "tool"; toolCallId: string; content: EditedBlock[] }
 
 export type TranscriptParseResult =
@@ -92,42 +94,44 @@ export interface ImageFromPath {
   path: string
 }
 
-export type UserContentBlock = TextBlock | ImageBlock | FileBlock | ImageFromPath
+export type PlannedBlock = TextBlock | ImageBlock | FileBlock | ImageFromPath
 
-export type ToolResultContentBlock = TextBlock | ImageBlock | FileBlock
+export type ResolvedBlock = TextBlock | ImageBlock | FileBlock
 
 export type EditOperation =
   | {
       kind: "replace-tool-result"
       seq: number
-      content: ToolResultContentBlock[]
+      content: PlannedBlock[]
     }
   | {
       kind: "replace-user"
       startSeq: number
       endSeq: number
       shadowedSeqs: number[]
-      content: UserContentBlock[]
+      content: PlannedBlock[]
     }
   | {
       kind: "append-user"
-      content: UserContentBlock[]
+      content: PlannedBlock[]
     }
-
-export type ResolvedUserBlock = TextBlock | ImageBlock | FileBlock
 
 export type ResolvedOperation =
-  | Extract<EditOperation, { kind: "replace-tool-result" }>
+  | {
+      kind: "replace-tool-result"
+      seq: number
+      content: ResolvedBlock[]
+    }
   | {
       kind: "replace-user"
       startSeq: number
       endSeq: number
       shadowedSeqs: number[]
-      content: ResolvedUserBlock[]
+      content: ResolvedBlock[]
     }
   | {
       kind: "append-user"
-      content: ResolvedUserBlock[]
+      content: ResolvedBlock[]
     }
 
 export interface ResolvedEdit {
@@ -245,6 +249,7 @@ export type BashArgumentsResult =
 export interface PromptInput {
   transcriptPath: string
   interactive: boolean
+  progressUpdates: boolean
   workingDirectory: string
 }
 

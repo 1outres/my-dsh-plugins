@@ -1,4 +1,4 @@
-import type { ContentBlock } from "@deepseek-ai/dsh-llm"
+import type { ContentBlock, UserMessage } from "@deepseek-ai/dsh-llm"
 import type {
   EditedBlock,
   EditedItem,
@@ -12,6 +12,12 @@ import type {
 
 const DOCUMENT_SHAPE = 'expected {"items": [ {...}, ... ]}'
 const ROLES = ["user", "assistant", "tool", "developer"] as const
+const FIELDS: Readonly<Record<(typeof ROLES)[number], readonly string[]>> = {
+  user: ["id", "role", "content", "from"],
+  assistant: ["id", "role", "content"],
+  developer: ["id", "role", "content"],
+  tool: ["id", "role", "toolCallId", "content"],
+}
 
 class TranscriptFormatError extends Error {}
 
@@ -48,6 +54,8 @@ export function writtenItem(node: SurfaceNode): TranscriptItem | null {
   switch (node.kind) {
     case "system":
       return null
+    case "user":
+      return writtenUserItem(id, node.message)
     case "tool":
       return {
         id,
@@ -55,8 +63,19 @@ export function writtenItem(node: SurfaceNode): TranscriptItem | null {
         toolCallId: String(node.message.toolCallId),
         content: node.message.content.map(writtenBlock),
       }
-    default:
+    case "assistant":
+    case "developer":
       return { id, role: node.kind, content: node.message.content.map(writtenBlock) }
+  }
+}
+
+function writtenUserItem(id: number, message: UserMessage): TranscriptItem {
+  const from = message.source.kind
+  return {
+    id,
+    role: "user",
+    ...(from === "user" ? {} : { from }),
+    content: message.content.map(writtenBlock),
   }
 }
 
@@ -140,12 +159,13 @@ function parseItem(item: Record<string, unknown>, position: number): EditedItem 
   if (role === undefined) {
     throw new TranscriptFormatError(`${where}: role must be user, assistant, tool or developer`)
   }
-  const allowed =
-    role === "tool" ? ["id", "role", "toolCallId", "content"] : ["id", "role", "content"]
-  const unknown = Object.keys(item).find((key) => !allowed.includes(key))
+  const unknown = Object.keys(item).find((key) => !FIELDS[role].includes(key))
   if (unknown !== undefined) throw new TranscriptFormatError(`${where}: unknown field "${unknown}"`)
   if (role === "tool" && typeof item.toolCallId !== "string") {
     throw new TranscriptFormatError(`${where}: a tool item needs a toolCallId string`)
+  }
+  if (role === "user" && item.from !== undefined && typeof item.from !== "string") {
+    throw new TranscriptFormatError(`${where}: "from" must be a string`)
   }
   if (!Array.isArray(item.content)) {
     throw new TranscriptFormatError(`${where}: content must be a list of blocks`)
@@ -153,9 +173,13 @@ function parseItem(item: Record<string, unknown>, position: number): EditedItem 
   const content = item.content.map((block, index) =>
     parseBlock(block, `${where}, block ${index + 1}`),
   )
-  return role === "tool"
-    ? { id, role, toolCallId: item.toolCallId as string, content }
-    : { id, role, content }
+  if (role === "tool") return { id, role, toolCallId: item.toolCallId as string, content }
+  if (role === "user") {
+    return item.from === undefined
+      ? { id, role, content }
+      : { id, role, from: item.from as string, content }
+  }
+  return { id, role, content }
 }
 
 function idOf(value: unknown): number | undefined {

@@ -1,12 +1,15 @@
 import type { PresetDefinition } from "@deepseek-ai/dsh-agent-preset-registry"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { Config } from "../src/config"
 import { apply, inject, name } from "../src/index"
 import { AGENT_ENTRY, PRESET_ID, presetDefinition } from "../src/preset"
 
+vi.mock("../src/host/context-remote", () => ({ FreehandContextRemote: class {} }))
+
 function contextOf() {
   const registered: PresetDefinition[] = []
   const cleanups: (() => Promise<void>)[] = []
+  const injected: string[][] = []
   let unregistered = 0
   const ctx = {
     agentPresets: {
@@ -23,8 +26,32 @@ function contextOf() {
       return async () => {}
     },
     get: () => undefined,
+    inject: (deps: string[], callback: (scoped: object) => void) => {
+      injected.push(deps)
+      callback({
+        sessionPersistence: { list: async () => [] },
+        sessions: { list: () => [] },
+        logger: { info: () => {}, error: () => {} },
+        effect: (execute: () => () => void) => {
+          execute()
+          return () => {}
+        },
+        sessionProjections: { register: async () => ({}) },
+        sessionQuery: { inspectSession: async () => undefined },
+        tokenMeter: {
+          measure: () => ({ nodes: [] }),
+          contextPressure: () => ({}),
+        },
+      })
+    },
   }
-  return { ctx, registered, cleanups, unregistered: () => unregistered }
+  return {
+    ctx,
+    registered,
+    cleanups,
+    injected,
+    unregistered: () => unregistered,
+  }
 }
 
 describe("freehand plugin entry", () => {
@@ -34,14 +61,24 @@ describe("freehand plugin entry", () => {
   })
 
   it("registers the freehand preset for as long as the plugin runs", async () => {
-    const { ctx, registered, cleanups, unregistered } = contextOf()
+    const { ctx, registered, cleanups, injected, unregistered } = contextOf()
     const config = Config({ bashTimeoutSeconds: 30 })
     apply(ctx as never, config)
     await Promise.resolve()
 
     expect(registered).toEqual([presetDefinition(config)])
+    expect(injected).toEqual([
+      ["sessions", "sessionPersistence"],
+      ["sessionProjections", "sessionQuery", "tokenMeter"],
+    ])
     for (const cleanup of cleanups) await cleanup()
     expect(unregistered()).toBe(1)
+  })
+
+  it("serves the model's context view only where the session services exist", () => {
+    const { ctx, injected } = contextOf()
+    apply(ctx as never, Config({}))
+    expect(injected).toContainEqual(["sessionProjections", "sessionQuery", "tokenMeter"])
   })
 })
 

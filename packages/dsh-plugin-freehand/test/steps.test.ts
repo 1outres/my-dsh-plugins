@@ -15,7 +15,12 @@ function message(kind: string, value = kind): UserMessage {
 
 const CONTEXT = message("freehand-context", "context block")
 
-function setup(surface: number[], synced: UserMessage[] = []) {
+function setup(
+  surface: number[],
+  synced: UserMessage[] = [],
+  progress: UserMessage | null = null,
+  interrupted: UserMessage | null = null,
+) {
   const asked: unknown[] = []
   const syncs: unknown[] = []
   const filter = createStepFilter({
@@ -28,10 +33,12 @@ function setup(surface: number[], synced: UserMessage[] = []) {
       asked.push([agent, signal])
       return CONTEXT
     },
+    interruptMessage: async () => interrupted,
+    progressMessage: async () => progress,
   })
   const agent = { session: { surface: { nodes: surface } } }
   const signal = new AbortController().signal
-  const payload = { agent, signal } as never
+  const payload = { agent, signal, step: 1, turn: 1 } as never
   return { filter, asked, syncs, payload, agent, signal }
 }
 
@@ -53,6 +60,8 @@ describe("step filter", () => {
       syncTranscript: async () => [],
       droppedSources: new Set(Config({}).droppedReminderSources),
       contextMessage: async () => CONTEXT,
+      interruptMessage: async () => null,
+      progressMessage: async () => null,
     })
     const signal = new AbortController().signal
     const decision = await filter(
@@ -121,6 +130,32 @@ describe("step filter", () => {
     )
     expect(decision).toEqual({ kind: "enter", messages: [note, message("user", "next")] })
     expect(syncs).toEqual([[agent, signal]])
+  })
+
+  it("puts the interrupt note before the step's messages", async () => {
+    const note = message("freehand-note", "[harness] the user interrupted your previous turn.")
+    const { filter, payload } = setup([0, 1], [], null, note)
+    const decision = await filter(
+      payload,
+      async (): Promise<PreStepDecision> => ({
+        kind: "enter",
+        messages: [message("user", "next")],
+      }),
+    )
+    expect(decision).toEqual({ kind: "enter", messages: [note, message("user", "next")] })
+  })
+
+  it("puts the progress reminder after the step's messages", async () => {
+    const reminder = message("freehand-progress")
+    const { filter, payload } = setup([0, 1], [], reminder)
+    const decision = await filter(
+      payload,
+      async (): Promise<PreStepDecision> => ({
+        kind: "enter",
+        messages: [message("user", "next")],
+      }),
+    )
+    expect(decision).toEqual({ kind: "enter", messages: [message("user", "next"), reminder] })
   })
 
   it("puts the context block before the first step's messages of an empty session", async () => {

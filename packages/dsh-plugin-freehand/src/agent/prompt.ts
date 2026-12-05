@@ -13,6 +13,7 @@ export type PromptRegistry = Pick<
 export interface PromptFacts {
   transcriptPath(agent: Agent): string
   workingDirectory(agent: Agent): string
+  readonly progressUpdates: boolean
 }
 
 export function registerPrompt(systemPrompt: PromptRegistry, facts: PromptFacts): void {
@@ -28,6 +29,7 @@ export function registerPrompt(systemPrompt: PromptRegistry, facts: PromptFacts)
       return renderPrompt({
         transcriptPath: facts.transcriptPath(context.agent),
         interactive: true,
+        progressUpdates: facts.progressUpdates,
         workingDirectory: facts.workingDirectory(context.agent),
       })
     },

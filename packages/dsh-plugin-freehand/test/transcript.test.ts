@@ -7,7 +7,19 @@ import {
   transcriptDocument,
 } from "../src/core/transcript"
 import type { SurfaceNode } from "../src/core/types"
-import { assistant, call, developer, file, image, system, text, tool, user } from "./nodes"
+import {
+  assistant,
+  call,
+  developer,
+  file,
+  image,
+  sourceKind,
+  system,
+  text,
+  tool,
+  user,
+  userFrom,
+} from "./nodes"
 
 const nodes: SurfaceNode[] = [
   system(0, "You are a coding agent."),
@@ -67,6 +79,31 @@ describe("transcript document", () => {
     )
   })
 
+  it("shows where a user item came from when the person did not send it", () => {
+    const scheduled = userFrom(5, sourceKind("schedule"), text("Transfer 20 USDT"))
+    expect(transcriptDocument([user(1, text("hi")), scheduled])).toEqual({
+      items: [
+        { id: 1, role: "user", content: [{ type: "text", text: "hi" }] },
+        {
+          id: 5,
+          role: "user",
+          from: "schedule",
+          content: [{ type: "text", text: "Transfer 20 USDT" }],
+        },
+      ],
+    })
+  })
+
+  it("keeps the from field when it reads back what it writes", () => {
+    const nodes: SurfaceNode[] = [
+      userFrom(5, { kind: "freehand-context", form: "instructions" }, text("<context />")),
+    ]
+    expect(parseTranscript(renderTranscript(nodes))).toEqual({
+      ok: true,
+      items: transcriptDocument(nodes).items,
+    })
+  })
+
   it("fails on a content block it does not know", () => {
     const odd = user(1, { type: "sticker", name: "x" } as never)
     expect(() => transcriptDocument([odd])).toThrow("transcript.json cannot hold a sticker block")
@@ -109,6 +146,14 @@ describe("parsing an edited transcript", () => {
     expect(result).toEqual({ ok: true, items: transcriptDocument(nodes).items })
   })
 
+  it("reads the from field of a user item", () => {
+    const result = parseTranscript('[{"id": 2, "role": "user", "from": "schedule", "content": []}]')
+    expect(result).toEqual({
+      ok: true,
+      items: [{ id: 2, role: "user", from: "schedule", content: [] }],
+    })
+  })
+
   it("accepts a bare list of items like Freehand", () => {
     const result = parseTranscript('[{"id": 1, "role": "user", "content": []}]')
     expect(result).toEqual({ ok: true, items: [{ id: 1, role: "user", content: [] }] })
@@ -143,6 +188,8 @@ describe("parsing an edited transcript", () => {
     ],
     ['[{"role": "user"}]', "item 1: content must be a list of blocks"],
     ['[{"role": "user", "content": [], "note": 1}]', 'item 1: unknown field "note"'],
+    ['[{"role": "user", "from": 3, "content": []}]', 'item 1: "from" must be a string'],
+    ['[{"role": "assistant", "from": "schedule", "content": []}]', 'item 1: unknown field "from"'],
     ['[{"role": "tool", "content": []}]', "item 1: a tool item needs a toolCallId string"],
     ['[{"role": "user", "toolCallId": "c", "content": []}]', 'item 1: unknown field "toolCallId"'],
     [

@@ -144,3 +144,69 @@ describe("own files", () => {
     expect(await files.readRange(target, 2, 3)).toBe("234")
   })
 })
+describe("own directories", () => {
+  it("lists files, directories and links without following them", async () => {
+    const elsewhere = join(base, "elsewhere")
+    await mkdir(elsewhere)
+    await writeFile(join(elsewhere, "secret.txt"), "SECRET")
+    const files = ownFiles(root)
+    await files.write(join(root, "s1", "transcript.json"), "text")
+    await mkdir(join(root, "s1", "output"), { recursive: true })
+    await writeFile(join(root, "s1", "output", "c1.txt"), "out")
+    await symlink(elsewhere, join(root, "s1", "link"))
+    const entries = await files.list(join(root, "s1"))
+    expect(entries.map((entry) => [entry.name, entry.kind])).toEqual([
+      ["link", "other"],
+      ["output", "directory"],
+      ["transcript.json", "file"],
+    ])
+    const transcript = entries.find((entry) => entry.name === "transcript.json")
+    expect(transcript).toMatchObject({ size: 4, modified: expect.any(Number) })
+  })
+
+  it("takes a missing directory as empty", async () => {
+    expect(await ownFiles(root).list(join(root, "s1"))).toEqual([])
+  })
+
+  it("refuses to list a directory that a symbolic link points at", async () => {
+    const elsewhere = join(base, "elsewhere")
+    await mkdir(elsewhere)
+    await mkdir(root, { recursive: true })
+    await symlink(elsewhere, join(root, "s1"))
+    await expect(ownFiles(root).list(join(root, "s1"))).rejects.toBeInstanceOf(UnsafePathError)
+  })
+
+  it("removes a directory tree and a link inside it, leaving the target alone", async () => {
+    const victim = join(base, "victim.txt")
+    await writeFile(victim, "keep me")
+    const files = ownFiles(root)
+    await files.write(join(root, "s1", "transcript.json"), "text")
+    await mkdir(join(root, "s1", "output"), { recursive: true })
+    await writeFile(join(root, "s1", "output", "c1.txt"), "out")
+    await symlink(victim, join(root, "s1", "output", "link"))
+    await files.remove(join(root, "s1"))
+    await expect(lstat(join(root, "s1"))).rejects.toThrow()
+    expect(await readFile(victim, "utf8")).toBe("keep me")
+  })
+
+  it("removes a link itself and not its target", async () => {
+    const victim = join(base, "victim.txt")
+    await writeFile(victim, "keep me")
+    await mkdir(join(root, "s1"), { recursive: true })
+    await symlink(victim, join(root, "s1", "link"))
+    await ownFiles(root).remove(join(root, "s1", "link"))
+    await expect(lstat(join(root, "s1", "link"))).rejects.toThrow()
+    expect(await readFile(victim, "utf8")).toBe("keep me")
+  })
+
+  it("takes a missing path as nothing to remove", async () => {
+    await ownFiles(root).remove(join(root, "s1", "missing"))
+  })
+
+  it("refuses a path outside its root", async () => {
+    await writeFile(join(base, "victim.txt"), "keep me")
+    await expect(ownFiles(root).remove(join(base, "victim.txt"))).rejects.toBeInstanceOf(
+      UnsafePathError,
+    )
+  })
+})

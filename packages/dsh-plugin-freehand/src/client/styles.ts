@@ -1,3 +1,5 @@
+import { CONTEXT_CSS } from "./context-styles"
+
 const PLUGIN_ID = "@1outres/dsh-plugin-freehand"
 const ROOT_ATTRIBUTE = "data-freehand-plugin"
 
@@ -337,7 +339,7 @@ export function installStyles(doc: Document): () => void {
   const style = doc.createElement("style")
   style.dataset.plugin = PLUGIN_ID
   style.dataset.pluginCss = `${PLUGIN_ID}/freehand.css`
-  style.textContent = FREEHAND_CSS
+  style.textContent = `${FREEHAND_CSS}${CONTEXT_CSS}`
   doc.head.append(style)
   return () => {
     style.remove()

@@ -52,6 +52,37 @@ export interface BridgeOptions {
   readonly requestTimeoutMs: number
 }
 
+export const CleanupConfig = z.object({
+  enabled: z
+    .boolean()
+    .default(true)
+    .description("Remove old files under the freehand home at startup and on a timer."),
+  outputMaxAgeDays: z
+    .natural()
+    .min(1)
+    .default(30)
+    .description("Output files older than this many days are removed, as Freehand's gc does."),
+  maxOutputBytes: z
+    .natural()
+    .min(1)
+    .default(2000000000)
+    .description(
+      "When the output files of existing sessions use more than this, the oldest go first.",
+    ),
+  intervalMinutes: z
+    .natural()
+    .min(1)
+    .default(360)
+    .description("How often the cleanup runs after the startup sweep."),
+})
+
+export interface CleanupOptions {
+  readonly enabled: boolean
+  readonly outputMaxAgeDays: number
+  readonly maxOutputBytes: number
+  readonly intervalMinutes: number
+}
+
 export const Config = z.object({
   bashTimeoutSeconds: z
     .natural()
@@ -74,6 +105,12 @@ export const Config = z.object({
     .min(1)
     .default(40000)
     .description("Longer AGENTS.md files are cut in the first message."),
+  progressUpdates: z
+    .boolean()
+    .default(true)
+    .description(
+      "Add Freehand's progress section to the system prompt and remind the model when it has told the person nothing for a while.",
+    ),
   prices: z
     .dict(
       z.object({
@@ -94,6 +131,9 @@ export const Config = z.object({
   bridge: BridgeConfig.default(BridgeConfig({})).description(
     "The freehand-tools command that reaches the other tools from bash.",
   ),
+  cleanup: CleanupConfig.default(CleanupConfig({})).description(
+    "Removal of session folders and old outputs under the freehand home.",
+  ),
 })
 
 export interface FreehandConfig {
@@ -101,7 +141,9 @@ export interface FreehandConfig {
   readonly toolOutputMaxChars: number
   readonly outputReadMaxBytes: number
   readonly instructionMaxChars: number
+  readonly progressUpdates: boolean
   readonly prices: Readonly<Record<string, ModelPrice>>
   readonly droppedReminderSources: readonly string[]
   readonly bridge: BridgeOptions
+  readonly cleanup: CleanupOptions
 }

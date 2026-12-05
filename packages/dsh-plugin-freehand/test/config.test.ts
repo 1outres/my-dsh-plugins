@@ -8,6 +8,7 @@ describe("config", () => {
       toolOutputMaxChars: 40000,
       outputReadMaxBytes: 4000000,
       instructionMaxChars: 40000,
+      progressUpdates: true,
       prices: {},
       droppedReminderSources: [
         "repeat-tool-reminder",
@@ -23,6 +24,12 @@ describe("config", () => {
         maxQueuePerCall: 8,
         maxConnections: 16,
         requestTimeoutMs: 30000,
+      },
+      cleanup: {
+        enabled: true,
+        outputMaxAgeDays: 30,
+        maxOutputBytes: 2000000000,
+        intervalMinutes: 360,
       },
     })
   })
@@ -60,6 +67,16 @@ describe("config", () => {
     expect(() =>
       Config({ prices: { "a/b": { input: -1, cacheRead: 0, cacheWrite: 0, output: 0 } } }),
     ).toThrow()
+  })
+
+  it("takes cleanup limits", () => {
+    expect(Config({ cleanup: { outputMaxAgeDays: 7, intervalMinutes: 60 } }).cleanup).toEqual({
+      enabled: true,
+      outputMaxAgeDays: 7,
+      maxOutputBytes: 2000000000,
+      intervalMinutes: 60,
+    })
+    expect(Config({ cleanup: { enabled: false } }).cleanup.enabled).toBe(false)
   })
 
   it("keeps the default bash timeout inside the accepted range", () => {

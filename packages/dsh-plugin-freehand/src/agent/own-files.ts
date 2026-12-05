@@ -1,5 +1,15 @@
 import { randomUUID } from "node:crypto"
-import { chmod, constants, copyFile, lstat, mkdir, open, rename, rm } from "node:fs/promises"
+import {
+  chmod,
+  constants,
+  copyFile,
+  lstat,
+  mkdir,
+  open,
+  readdir,
+  rename,
+  rm,
+} from "node:fs/promises"
 import { basename, dirname, join, relative, sep } from "node:path"
 
 const DIRECTORY_MODE = 0o700
@@ -16,6 +26,17 @@ export type OwnFileRead =
   | { kind: "text"; text: string }
   | { kind: "refused"; reason: string }
 
+export type OwnEntry =
+  | {
+      readonly kind: "file"
+      readonly name: string
+      readonly path: string
+      readonly size: number
+      readonly modified: number
+    }
+  | { readonly kind: "directory"; readonly name: string; readonly path: string }
+  | { readonly kind: "other"; readonly name: string; readonly path: string }
+
 export interface OwnFiles {
   read(path: string): Promise<OwnFileRead>
   write(path: string, text: string): Promise<void>
@@ -23,6 +44,8 @@ export interface OwnFiles {
   copy(from: string, to: string): Promise<void>
   size(path: string): Promise<number>
   readRange(path: string, start: number, length: number): Promise<string>
+  list(directory: string): Promise<OwnEntry[]>
+  remove(path: string): Promise<void>
 }
 
 type DirectoryCheck = { kind: "plain" } | { kind: "missing" } | { kind: "refused"; reason: string }
@@ -68,6 +91,12 @@ export function ownFiles(root: string): OwnFiles {
       await rm(temporary, { force: true })
       throw error
     }
+  }
+
+  const checkPlainDirectory = async (directory: string): Promise<DirectoryCheck> => {
+    const parents = await checkDirectories(join(directory, "entry"))
+    if (parents.kind !== "plain") return parents
+    return checkDirectory(directory)
   }
 
   const openOwn = async (path: string) => {
@@ -142,7 +171,58 @@ export function ownFiles(root: string): OwnFiles {
         await handle.close()
       }
     },
+    list: async (directory) => {
+      const check = await checkPlainDirectory(directory)
+      if (check.kind === "missing") return []
+      if (check.kind !== "plain")
+        throw new UnsafePathError(`freehand: ${directory} cannot be listed safely`)
+      const names = await readdir(directory)
+      const entries: OwnEntry[] = []
+      for (const name of names) {
+        const path = join(directory, name)
+        const entry = await entryOf(path, name)
+        if (entry !== null) entries.push(entry)
+      }
+      return entries.sort((left, right) => left.name.localeCompare(right.name))
+    },
+    remove: async (path) => {
+      const check = await checkDirectories(path)
+      if (check.kind === "missing") return
+      if (check.kind !== "plain")
+        throw new UnsafePathError(`freehand: ${path} cannot be removed safely`)
+      await removeTree(path)
+    },
   }
+}
+
+async function entryOf(path: string, name: string): Promise<OwnEntry | null> {
+  let info: Awaited<ReturnType<typeof lstat>>
+  try {
+    info = await lstat(path)
+  } catch (error) {
+    if (codeOf(error) === "ENOENT") return null
+    throw error
+  }
+  if (info.isSymbolicLink()) return { kind: "other", name, path }
+  if (info.isDirectory()) return { kind: "directory", name, path }
+  if (!info.isFile()) return { kind: "other", name, path }
+  return { kind: "file", name, path, size: info.size, modified: info.mtimeMs }
+}
+
+async function removeTree(path: string): Promise<void> {
+  let info: Awaited<ReturnType<typeof lstat>>
+  try {
+    info = await lstat(path)
+  } catch (error) {
+    if (codeOf(error) === "ENOENT") return
+    throw error
+  }
+  if (info.isDirectory()) {
+    for (const name of await readdir(path)) await removeTree(join(path, name))
+    await rm(path, { recursive: true, force: true })
+    return
+  }
+  await rm(path, { force: true })
 }
 
 async function checkDirectory(directory: string): Promise<DirectoryCheck> {

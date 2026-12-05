@@ -1,4 +1,6 @@
+import { CONTEXT_SERVICES, type ContextScope, wireContextFeature } from "./context-feature"
 import { en, ja } from "./i18n"
+import { NAMESPACE } from "./namespace"
 import { BASH_KEY, standardBashView } from "./standard"
 import { installStyles } from "./styles"
 import { translatorSource } from "./text"
@@ -7,7 +9,6 @@ import { FreehandBashView } from "./view"
 
 export const inject = ["slots", "locale"]
 
-const NAMESPACE = "freehand"
 const TOOL_VIEW_SLOT = "tool.call.toolview"
 const DSH_TOOL_NAMESPACE = "conversation"
 const IN_FRONT_OF_DSH = -1
@@ -59,4 +60,5 @@ export function apply(ctx: ClientContext): void {
       }),
     "freehand: bash card",
   )
+  ctx.inject(CONTEXT_SERVICES, (scope) => wireContextFeature(scope as ContextScope))
 }

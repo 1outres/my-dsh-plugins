@@ -133,6 +133,84 @@ describe("edit batch", () => {
     expect(batch.deferred).toHaveLength(1)
   })
 
+  it("records how to undo a rewritten user item", () => {
+    const batch = editBatch(
+      setup(),
+      edit([
+        {
+          kind: "replace-user",
+          startSeq: 1,
+          endSeq: 1,
+          shadowedSeqs: [1],
+          content: [text("new task")],
+        },
+      ]),
+    )
+    expect(batch.undo).toEqual({
+      entries: [
+        {
+          inputIndex: 1,
+          restore: {
+            kind: "user",
+            content: [node("task")],
+            source: { kind: "user" },
+          },
+        },
+      ],
+      stuck: [],
+    })
+  })
+
+  it("records how to undo a rewritten tool result", () => {
+    const batch = editBatch(
+      setup(),
+      edit([{ kind: "replace-tool-result", seq: 3, content: [text("short")] }]),
+    )
+    expect(batch.undo).toEqual({
+      entries: [
+        {
+          inputIndex: 1,
+          restore: {
+            kind: "tool-result",
+            data: { turn: 1, step: 2, message: tool(3, "c1", "very long output").message },
+          },
+        },
+      ],
+      stuck: [],
+    })
+  })
+
+  it("says which replacements it cannot undo", () => {
+    const batch = editBatch(
+      setup(),
+      edit([
+        {
+          kind: "replace-user",
+          startSeq: 1,
+          endSeq: 3,
+          shadowedSeqs: [1, 2, 3],
+          content: [text("summary")],
+        },
+        {
+          kind: "replace-user",
+          startSeq: 4,
+          endSeq: 4,
+          shadowedSeqs: [4],
+          content: [text("done")],
+        },
+        { kind: "append-user", content: [text("note")] },
+      ]),
+    )
+    expect(batch.undo).toEqual({
+      entries: [],
+      stuck: [
+        "items 1-3 were replaced by one item",
+        "item 4 was replaced by one item",
+        "a new item was added at the end",
+      ],
+    })
+  })
+
   it("fails on a tool replacement over a node that is not a tool result", () => {
     expect(() =>
       editBatch(setup(), edit([{ kind: "replace-tool-result", seq: 1, content: [text("x")] }])),

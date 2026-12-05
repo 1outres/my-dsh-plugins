@@ -215,6 +215,32 @@ describe("transcript sync", () => {
     })
   })
 
+  it("imports a new image of a tool result", async () => {
+    const sync = setup(done)
+    await syncTranscript(sync.ports, "adopt-edits", null)
+    const items = JSON.parse(renderTranscript(done)).items
+    items[2].content = [{ type: "image", path: "/w/shot.png" }]
+    sync.edit(items)
+    await syncTranscript(sync.ports, "adopt-edits", null)
+    expect(sync.imported).toEqual(["/w/shot.png"])
+    expect(sync.applied[0]?.operations).toEqual([
+      { kind: "replace-tool-result", seq: 3, content: [image("sha256:new")] },
+    ])
+  })
+
+  it("refuses a new image in a tool result when the model takes no image input", async () => {
+    const sync = setup(done, { textOnly: true })
+    await syncTranscript(sync.ports, "adopt-edits", null)
+    const items = JSON.parse(renderTranscript(done)).items
+    items[2].content = [{ type: "image", path: "/w/shot.png" }]
+    sync.edit(items)
+    expect(await syncTranscript(sync.ports, "adopt-edits", null)).toEqual([
+      "[harness] transcript.json was edited but could not be loaded (the model deepseek-chat does not take image input); the previous transcript is used.",
+    ])
+    expect(sync.imported).toEqual([])
+    expect(sync.applied).toEqual([])
+  })
+
   it("rejects text that is not a transcript and writes the real one back", async () => {
     const sync = setup(done)
     await syncTranscript(sync.ports, "adopt-edits", null)

@@ -26,6 +26,7 @@ function setup() {
   registerPrompt(systemPrompt as never, {
     transcriptPath: (agent) => `/h/freehand/${agent.id}/transcript.json`,
     workingDirectory: (agent) => `/work/${agent.id}`,
+    progressUpdates: true,
   })
   return { sections, contexts, suppressed: () => suppressed }
 }
@@ -46,6 +47,7 @@ describe("prompt registration", () => {
       renderPrompt({
         transcriptPath: "/h/freehand/s9/transcript.json",
         interactive: true,
+        progressUpdates: true,
         workingDirectory: "/work/s9",
       }),
     )

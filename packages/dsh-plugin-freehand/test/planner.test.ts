@@ -2,7 +2,19 @@ import { describe, expect, it } from "vitest"
 import { planEdit } from "../src/core/planner"
 import { transcriptDocument } from "../src/core/transcript"
 import type { EditedItem, EditPlanResult, SurfaceNode } from "../src/core/types"
-import { assistant, call, developer, file, image, system, text, tool, user } from "./nodes"
+import {
+  assistant,
+  call,
+  developer,
+  file,
+  image,
+  sourceKind,
+  system,
+  text,
+  tool,
+  user,
+  userFrom,
+} from "./nodes"
 
 const nodes: SurfaceNode[] = [
   system(0, "You are a coding agent."),
@@ -296,6 +308,48 @@ describe("rejected edits", () => {
     )
   })
 
+  it("rejects a changed from field of a user item", () => {
+    const surface = [userFrom(1, sourceKind("schedule"), text("a"))]
+    const edited = items(surface).map((item) => ({ ...item, from: "user" }))
+    expect(reason(planEdit(surface, edited))).toBe('item 1 must keep its "from" field "schedule"')
+  })
+
+  it("rejects a dropped from field of a user item", () => {
+    const surface = [userFrom(1, sourceKind("goal"), text("a"))]
+    const edited = items(surface).map((item) => ({
+      id: item.id,
+      role: "user" as const,
+      content: item.content,
+    }))
+    expect(reason(planEdit(surface, edited))).toBe('item 1 must keep its "from" field "goal"')
+  })
+
+  it("rejects a from field on a user item the person sent", () => {
+    const edited = items().map((item) => (item.id === 7 ? { ...item, from: "schedule" } : item))
+    expect(reason(planEdit(nodes, edited))).toBe('item 7 must not have a "from" field')
+  })
+
+  it("rejects a from field on a new item", () => {
+    const edited = [...items(), { ...newUser("x"), from: "schedule" }]
+    expect(reason(planEdit(nodes, edited))).toBe(
+      'the new item at position 9 must not have a "from" field',
+    )
+  })
+
+  it("keeps the from field of a user item whose content changes", () => {
+    const surface = [userFrom(1, sourceKind("schedule"), text("a"))]
+    const edited = setContent(items(surface), 1, [{ type: "text", text: "b" }])
+    expect(operations(planEdit(surface, edited))).toEqual([
+      {
+        kind: "replace-user",
+        startSeq: 1,
+        endSeq: 1,
+        shadowedSeqs: [1],
+        content: [{ type: "text", text: "b" }],
+      },
+    ])
+  })
+
   it("rejects a changed toolCallId", () => {
     const edited = items().map((item) =>
       item.id === 4 && item.role === "tool" ? { ...item, toolCallId: "call_9" } : item,
@@ -303,11 +357,29 @@ describe("rejected edits", () => {
     expect(reason(planEdit(nodes, edited))).toBe("item 4 must keep its toolCallId call_1")
   })
 
-  it("rejects a new image in a tool result", () => {
+  it("keeps a known image in a tool result", () => {
+    const edited = setContent(items(), 4, [
+      { type: "text", text: "a long listing" },
+      { type: "image", ref: "sha256:aa" },
+    ])
+    expect(operations(planEdit(nodes, edited))).toEqual([
+      {
+        kind: "replace-tool-result",
+        seq: 4,
+        content: [{ type: "text", text: "a long listing" }, image("sha256:aa")],
+      },
+    ])
+  })
+
+  it("adds a new image to a tool result by its path", () => {
     const edited = setContent(items(), 4, [{ type: "image", path: "/tmp/a.png" }])
-    expect(reason(planEdit(nodes, edited))).toBe(
-      "item 4: put a new image in a user item, not in a tool result",
-    )
+    expect(operations(planEdit(nodes, edited))).toEqual([
+      {
+        kind: "replace-tool-result",
+        seq: 4,
+        content: [{ type: "image-from-path", path: "/tmp/a.png" }],
+      },
+    ])
   })
 
   it("rejects blocks a user item cannot hold", () => {
@@ -400,17 +472,32 @@ describe("rejected edits", () => {
     )
   })
 
-  it("rejects a range that splits a tool call from its result", () => {
+  it("names the result to remove when a range keeps the call", () => {
     const edited = insertBefore(withoutIds(items(), 4), 5, newUser("x"))
     expect(reason(planEdit(nodes, edited))).toBe(
-      "the tool call call_1 (item 3) and its result (item 4) must be removed together",
+      "item 4 is the result of the tool call call_1 in item 3, which stays in your list: remove item 3 too, or keep item 4",
     )
   })
 
-  it("rejects a range that holds a call without its result", () => {
+  it("names the call to remove when a range keeps the result", () => {
     const edited = insertBefore(withoutIds(items(), 5), 6, newUser("x"))
     expect(reason(planEdit(nodes, edited))).toBe(
-      "the tool call call_2 (item 5) and its result (item 6) must be removed together",
+      "item 5 holds the tool call call_2, and its result item 6 stays in your list: remove item 6 too, or keep item 5",
+    )
+  })
+
+  it("names the items to keep or remove when keeping only the last items splits a tool pair", () => {
+    const surface = [
+      user(1, text("task")),
+      assistant(2, call("call_1", "ls")),
+      tool(3, "call_1", "a"),
+      assistant(4, call("call_2", "cat a")),
+      tool(5, "call_2", "b"),
+      assistant(6, text("done")),
+    ]
+    const keepLast = items(surface).slice(-4)
+    expect(reason(planEdit(surface, keepLast))).toBe(
+      "the removed items 1-2 need a kept user item next to them or one new user item in their place; item 2 holds the tool call call_1, and its result item 3 stays in your list: remove item 3 too, or keep item 2",
     )
   })
 
@@ -425,10 +512,29 @@ describe("rejected edits", () => {
     )
   })
 
-  it("rejects a range that would cover a system node", () => {
+  it("replaces a range that holds a later system message", () => {
     const surface = [user(1, text("a")), system(2, "rules"), assistant(3, text("b"))]
-    expect(reason(planEdit(surface, withoutIds(items(surface), 3)))).toBe(
-      "items 1-3 cannot be replaced because a system message lies inside them",
-    )
+    expect(operations(planEdit(surface, withoutIds(items(surface), 3)))).toEqual([
+      {
+        kind: "replace-user",
+        startSeq: 1,
+        endSeq: 3,
+        shadowedSeqs: [1, 2, 3],
+        content: [{ type: "text", text: "a" }],
+      },
+    ])
+  })
+
+  it("never covers the system prompt at the first node", () => {
+    const surface = [system(0, "prompt"), user(1, text("a")), assistant(2, text("b"))]
+    expect(operations(planEdit(surface, withoutIds(items(surface), 2)))).toEqual([
+      {
+        kind: "replace-user",
+        startSeq: 1,
+        endSeq: 2,
+        shadowedSeqs: [1, 2],
+        content: [{ type: "text", text: "a" }],
+      },
+    ])
   })
 })

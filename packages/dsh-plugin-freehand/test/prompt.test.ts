@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { PROGRESS_PROMPT } from "../src/core/progress"
 import {
   contextBlock,
   FREEHAND_PROMPT,
@@ -22,6 +23,7 @@ describe("system prompt", () => {
     const prompt = renderPrompt({
       transcriptPath: "/home/me/.dsh/freehand/s1/transcript.json",
       interactive: false,
+      progressUpdates: false,
       workingDirectory: "/work",
     })
     expect(prompt).not.toContain("{transcript_path}")
@@ -33,7 +35,7 @@ describe("system prompt", () => {
       `To view an image, add it as ${IMAGE_PART} to /home/me/.dsh/freehand/s1/transcript.json; you will see it on the next turn.`,
     )
     expect(IMAGE_PART).toBe(
-      'a user item with the block {"type": "image", "path": "/absolute/file.png"}',
+      'a user or tool item with the block {"type": "image", "path": "/absolute/file.png"}',
     )
   })
 
@@ -41,6 +43,7 @@ describe("system prompt", () => {
     const prompt = renderPrompt({
       transcriptPath: "/home/$&me/$1/transcript.json",
       interactive: false,
+      progressUpdates: false,
       workingDirectory: "/work",
     })
     expect(prompt).toContain("stored in /home/$&me/$1/transcript.json. ")
@@ -50,6 +53,7 @@ describe("system prompt", () => {
     const prompt = renderPrompt({
       transcriptPath: "/t.json",
       interactive: false,
+      progressUpdates: false,
       workingDirectory: "/work",
     })
     expect(prompt.endsWith(`where.\n\n${TRANSCRIPT_RULES}\n\nWorking directory: /work\n`)).toBe(
@@ -65,18 +69,45 @@ describe("system prompt", () => {
     expect(TRANSCRIPT_RULES).toContain(
       "While a command runs, the file does not hold the current turn; its items are kept after your edited items.",
     )
+    expect(TRANSCRIPT_RULES).toContain(
+      "You can change the content of user and tool items (text, image and file blocks) and remove items.",
+    )
+    expect(TRANSCRIPT_RULES).toContain(
+      'A user item with a "from" field did not come from the person; it names where it came from, so keep it as it is.',
+    )
   })
 
   it("adds Freehand's interactive note in an interactive session", () => {
     const prompt = renderPrompt({
       transcriptPath: "/t.json",
       interactive: true,
+      progressUpdates: false,
       workingDirectory: "/work",
     })
     expect(prompt.endsWith(`Working directory: /work\n${INTERACTIVE_NOTE}`)).toBe(true)
     expect(INTERACTIVE_NOTE).toBe(
       "\nThis is an interactive session with a person. A reply without a tool call ends your turn and is shown to them; their next message continues the session.\n",
     )
+  })
+
+  it("appends Freehand's progress section when progress updates are on", () => {
+    const prompt = renderPrompt({
+      transcriptPath: "/t.json",
+      interactive: true,
+      progressUpdates: true,
+      workingDirectory: "/work",
+    })
+    expect(prompt.endsWith(`${INTERACTIVE_NOTE}${PROGRESS_PROMPT}`)).toBe(true)
+  })
+
+  it("leaves the progress section out when progress updates are off", () => {
+    const prompt = renderPrompt({
+      transcriptPath: "/t.json",
+      interactive: true,
+      progressUpdates: false,
+      workingDirectory: "/work",
+    })
+    expect(prompt).not.toContain("## Progress updates")
   })
 })
 

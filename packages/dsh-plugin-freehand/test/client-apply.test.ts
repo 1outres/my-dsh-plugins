@@ -56,7 +56,11 @@ function harness(initialEntries?: SlotEntry[]) {
   const logged: string[] = []
   const listeners = new Map<string, Set<(key: string) => void>>()
   const locale = fakeLocale()
+  const injected: string[][] = []
   const ctx: ClientContext = {
+    inject: (deps) => {
+      injected.push(deps)
+    },
     effect: (run) => {
       disposers.push(run())
     },
@@ -97,6 +101,7 @@ function harness(initialEntries?: SlotEntry[]) {
     disposers,
     logged,
     entries,
+    injected,
     emit: (event: string, key: string) => {
       for (const listener of [...(listeners.get(event) ?? [])]) listener(key)
     },
@@ -148,6 +153,12 @@ describe("freehand client half", () => {
       { name: "tool.call.toolview", key: "bash", priority: -1, locale: "conversation" },
     ])
     expect(h.logged).toEqual([])
+  })
+
+  it("adds the model's context view only where its services exist", () => {
+    const h = harness()
+    apply(h.ctx)
+    expect(h.injected).toEqual([["remote", "sidebarRight", "sidebarRightTabs", "uiConversation"]])
   })
 
   it("draws calls without freehand data with DSH's bash card", () => {
@@ -246,5 +257,15 @@ describe("styles", () => {
     installStyles(doc)
     const css = appended[0]?.textContent ?? ""
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,6}\b|rgb\(/)
+  })
+
+  it("styles the context view and the edit rows under the plugin attribute", () => {
+    const { doc, appended } = fakeDocument()
+    installStyles(doc)
+    const css = appended[0]?.textContent ?? ""
+    for (const name of ["fh-edit-button", "fh-header-button", "fh-ctx-item", "fh-ctx-tint-tools"]) {
+      expect(css).toContain(`[data-freehand-plugin] .${name}`)
+    }
+    expect(css).toContain("var(--dsw-alias-chart-tools)")
   })
 })

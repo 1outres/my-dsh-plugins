@@ -6,10 +6,9 @@ import type {
   EditOperation,
   EditPlan,
   EditPlanResult,
+  PlannedBlock,
   SurfaceNode,
-  ToolResultContentBlock,
   TranscriptItem,
-  UserContentBlock,
 } from "./types"
 
 class EditRejection extends Error {}
@@ -95,9 +94,9 @@ export function planEdit(
     for (const entry of gap.removed) problems.attempt(() => checkRemovable(entry))
   }
   const replacements: { order: number; operation: EditOperation }[] = []
-  for (const range of userRanges(layout, problems)) {
+  for (const range of userRanges(nodes, layout, problems)) {
     const shadowed = problems.attempt(() => checkRange(nodes, entries, range))
-    const content = problems.attempt(() => userContent(range.item, range.label, attachments))
+    const content = problems.attempt(() => contentOf(range.item, range.label, attachments))
     if (shadowed === null || content === null) continue
     replacements.push({
       order: range.start,
@@ -114,7 +113,7 @@ export function planEdit(
     if (kept.edited.role !== "tool" || sameJson(kept.edited.content, kept.entry.item.content)) {
       continue
     }
-    const content = problems.attempt(() => toolContent(kept.edited, labelOf(kept), attachments))
+    const content = problems.attempt(() => contentOf(kept.edited, labelOf(kept), attachments))
     if (content === null) continue
     replacements.push({
       order: kept.entry.index,
@@ -123,7 +122,7 @@ export function planEdit(
   }
   const appends: EditOperation[] = []
   for (const added of appendedItems(layout)) {
-    const content = problems.attempt(() => userContent(added.item, labelOf(added), attachments))
+    const content = problems.attempt(() => contentOf(added.item, labelOf(added), attachments))
     if (content !== null) appends.push({ kind: "append-user", content })
   }
   if (problems.any) return problems.rejection()
@@ -203,6 +202,9 @@ function matchItems(
 function checkNewItem(added: Added): void {
   const label = labelOf(added)
   if (added.item.role !== "user") throw new EditRejection(`${label} must have role user`)
+  if (added.item.from !== undefined) {
+    throw new EditRejection(`${label} must not have a "from" field`)
+  }
   if (!added.item.content.every((block) => block.type === "text" || block.type === "image")) {
     throw new EditRejection(`${label} can only hold text and image blocks`)
   }
@@ -211,6 +213,13 @@ function checkNewItem(added: Added): void {
 function checkKeptItem(kept: Kept): void {
   const { entry, edited } = kept
   const label = labelOf(kept)
+  if (entry.item.role === "user" && edited.role === "user" && edited.from !== entry.item.from) {
+    throw new EditRejection(
+      entry.item.from === undefined
+        ? `${label} must not have a "from" field`
+        : `${label} must keep its "from" field "${entry.item.from}"`,
+    )
+  }
   if (entry.item.role === "assistant" && !sameJson(edited, entry.item)) {
     throw new EditRejection(`${label} is an assistant item; keep it as it is or remove it`)
   }
@@ -230,7 +239,11 @@ function checkRemovable(entry: Entry): void {
   }
 }
 
-function userRanges(layout: Layout, problems: Problems): UserRange[] {
+function userRanges(
+  nodes: readonly SurfaceNode[],
+  layout: Layout,
+  problems: Problems,
+): UserRange[] {
   const absorbed = new Map<Kept, Entry[]>()
   const ranges: UserRange[] = []
   for (const gap of layout.gaps) {
@@ -263,6 +276,12 @@ function userRanges(layout: Layout, problems: Problems): UserRange[] {
     const anchor = [gap.before, gap.after].find((kept) => kept?.entry.item.role === "user")
     if (anchor === undefined || anchor === null) {
       problems.list.push(unplacedRun(gap.removed))
+      for (const problem of pairProblems(
+        nodes,
+        gap.removed.map((entry) => entry.node.seq),
+      )) {
+        problems.list.push(problem)
+      }
       continue
     }
     absorbed.set(anchor, [...(absorbed.get(anchor) ?? []), ...gap.removed])
@@ -295,34 +314,41 @@ function checkRange(
   const first = entries[range.start] as Entry
   const last = entries[range.end] as Entry
   const shadowed = nodes.slice(first.surfaceIndex, last.surfaceIndex + 1)
-  const label = runLabel([first, last])
-  if (shadowed.some((node) => node.kind === "system")) {
-    throw new EditRejection(`${label} cannot be replaced because a system message lies inside them`)
-  }
-  const calls = new Map<string, number>()
-  const results = new Map<string, number>()
-  for (const node of shadowed) {
+  const problems = pairProblems(
+    nodes,
+    shadowed.map((node) => node.seq),
+  )
+  const [problem] = problems
+  if (problem !== undefined) throw new EditRejection(problem)
+  return shadowed
+}
+
+function pairProblems(nodes: readonly SurfaceNode[], seqs: readonly number[]): string[] {
+  const inside = new Set(seqs)
+  const problems: string[] = []
+  for (const node of nodes) {
+    if (!inside.has(node.seq)) continue
     if (node.kind === "assistant") {
       for (const block of node.message.content) {
-        if (block.type === "tool-call") calls.set(String(block.id), node.seq)
+        if (block.type !== "tool-call") continue
+        const id = String(block.id)
+        const result = resultSeq(nodes, id)
+        if (result === null) {
+          problems.push(
+            `item ${node.seq} holds the tool call ${id}, which has no result in the file; keep it`,
+          )
+        } else if (!inside.has(result)) {
+          problems.push(callWithoutResult(id, node.seq, result))
+        }
       }
     }
-    if (node.kind === "tool") results.set(String(node.message.toolCallId), node.seq)
-  }
-  for (const [id, seq] of calls) {
-    if (results.has(id)) continue
-    const result = resultSeq(nodes, id)
-    if (result === null) {
-      throw new EditRejection(
-        `item ${seq} holds the tool call ${id}, which has no result in the file; keep it`,
-      )
+    if (node.kind === "tool") {
+      const call = callSeq(nodes, String(node.message.toolCallId))
+      if (!inside.has(call))
+        problems.push(resultWithoutCall(String(node.message.toolCallId), call, node.seq))
     }
-    throw new EditRejection(splitPair(id, seq, result))
   }
-  for (const [id, seq] of results) {
-    if (!calls.has(id)) throw new EditRejection(splitPair(id, callSeq(nodes, id), seq))
-  }
-  return shadowed
+  return problems
 }
 
 function resultSeq(nodes: readonly SurfaceNode[], id: string): number | null {
@@ -346,8 +372,12 @@ function callSeq(nodes: readonly SurfaceNode[], id: string): number {
   return node.seq
 }
 
-function splitPair(id: string, call: number, result: number): string {
-  return `the tool call ${id} (item ${call}) and its result (item ${result}) must be removed together`
+function callWithoutResult(id: string, call: number, result: number): string {
+  return `item ${call} holds the tool call ${id}, and its result item ${result} stays in your list: remove item ${result} too, or keep item ${call}`
+}
+
+function resultWithoutCall(id: string, call: number, result: number): string {
+  return `item ${result} is the result of the tool call ${id} in item ${call}, which stays in your list: remove item ${call} too, or keep item ${result}`
 }
 
 function collectAttachments(nodes: readonly SurfaceNode[]): Attachments {
@@ -366,11 +396,7 @@ function collectAttachments(nodes: readonly SurfaceNode[]): Attachments {
   return { images, files }
 }
 
-function userContent(
-  item: EditedItem,
-  label: string,
-  attachments: Attachments,
-): UserContentBlock[] {
+function contentOf(item: EditedItem, label: string, attachments: Attachments): PlannedBlock[] {
   if (item.content.length === 0) throw new EditRejection(`${label} must not be empty`)
   return item.content.map((block) => {
     if (block.type === "image" && "path" in block) return imageFromPath(block.path, label)
@@ -378,25 +404,7 @@ function userContent(
   })
 }
 
-function toolContent(
-  item: EditedItem,
-  label: string,
-  attachments: Attachments,
-): ToolResultContentBlock[] {
-  if (item.content.length === 0) throw new EditRejection(`${label} must not be empty`)
-  return item.content.map((block) => {
-    if (block.type === "image" && "path" in block) {
-      throw new EditRejection(`${label}: put a new image in a user item, not in a tool result`)
-    }
-    return knownBlock(block, label, attachments)
-  })
-}
-
-function knownBlock(
-  block: EditedBlock,
-  label: string,
-  attachments: Attachments,
-): ToolResultContentBlock {
+function knownBlock(block: EditedBlock, label: string, attachments: Attachments): PlannedBlock {
   switch (block.type) {
     case "text":
       return { type: "text", text: block.text }
@@ -421,7 +429,7 @@ function knownBlock(
   }
 }
 
-function imageFromPath(path: string, label: string): UserContentBlock {
+function imageFromPath(path: string, label: string): PlannedBlock {
   if (!path.startsWith("/")) {
     throw new EditRejection(`${label}: image path "${path}" must be absolute`)
   }

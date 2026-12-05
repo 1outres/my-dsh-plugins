@@ -31,10 +31,12 @@ export function fakeSession(nodes: readonly SurfaceNode[], extra: readonly Sessi
   for (const node of nodes) events.set(node.seq, eventOf(node))
   for (const item of extra) events.set(item.seq, item)
   const messages = new Map<number, Message>(nodes.map((node) => [node.seq, node.message]))
+  const own = () => [...events.values()].sort((left, right) => left.seq - right.seq)
   return {
     id: "s1",
     surface: { nodes: nodes.map((node) => node.seq), replaceGeneration: 0, contentGeneration: 0 },
     eventAt: (seq: number) => events.get(seq),
+    ownEvents: own,
     deriveEventMessage: (item: SessionEvent) => messages.get(item.seq) ?? null,
   }
 }
