@@ -201,7 +201,8 @@ dsh-serial-agent pubkey --identity /var/lib/dsh-serial-agent/identity
   driver, add its module to `kernelModules` and its group to `deviceAllow`, or
   restart the service after plugging the adapter.
 - **busy**: another program holds the device. The agent opens with exclusive
-  access (`TIOCEXCL`), so close the terminal program and retry.
+  access (`TIOCEXCL` and an exclusive `flock`), so close the terminal program
+  and retry.
 - **The gateway closes with 4403**: the public key is not in `serialAgents`.
   Run `pubkey` again and compare the value.
 - **The gateway closes with 4401**: the signature or the protocol number did
