@@ -25,6 +25,7 @@ describe("system prompt", () => {
       interactive: false,
       progressUpdates: false,
       workingDirectory: "/work",
+      creator: false,
     })
     expect(prompt).not.toContain("{transcript_path}")
     expect(prompt).not.toContain("{image_part}")
@@ -45,6 +46,7 @@ describe("system prompt", () => {
       interactive: false,
       progressUpdates: false,
       workingDirectory: "/work",
+      creator: false,
     })
     expect(prompt).toContain("stored in /home/$&me/$1/transcript.json. ")
   })
@@ -55,6 +57,7 @@ describe("system prompt", () => {
       interactive: false,
       progressUpdates: false,
       workingDirectory: "/work",
+      creator: false,
     })
     expect(prompt.endsWith(`where.\n\n${TRANSCRIPT_RULES}\n\nWorking directory: /work\n`)).toBe(
       true,
@@ -83,6 +86,7 @@ describe("system prompt", () => {
       interactive: true,
       progressUpdates: false,
       workingDirectory: "/work",
+      creator: false,
     })
     expect(prompt.endsWith(`Working directory: /work\n${INTERACTIVE_NOTE}`)).toBe(true)
     expect(INTERACTIVE_NOTE).toBe(
@@ -96,6 +100,7 @@ describe("system prompt", () => {
       interactive: true,
       progressUpdates: true,
       workingDirectory: "/work",
+      creator: false,
     })
     expect(prompt.endsWith(`${INTERACTIVE_NOTE}${PROGRESS_PROMPT}`)).toBe(true)
   })
@@ -106,8 +111,27 @@ describe("system prompt", () => {
       interactive: true,
       progressUpdates: false,
       workingDirectory: "/work",
+      creator: false,
     })
     expect(prompt).not.toContain("## Progress updates")
+  })
+
+  it("adds the Creator purpose right after the first sentence", () => {
+    const input = {
+      transcriptPath: "/t.json",
+      interactive: false,
+      progressUpdates: false,
+      workingDirectory: "/work",
+    }
+    const plain = renderPrompt({ ...input, creator: false })
+    const creator = renderPrompt({ ...input, creator: true })
+    expect(creator).toBe(
+      plain.replace(
+        "You are a coding agent. ",
+        "You are a coding agent. You help the user customize DeepSeek Harness itself. ",
+      ),
+    )
+    expect(FREEHAND_PROMPT).not.toContain("customize DeepSeek Harness itself")
   })
 })
 
@@ -131,11 +155,133 @@ describe("first message context", () => {
         projectInstructions: [],
         skills: [],
         bridgeNote: null,
+        harness: null,
         maxChars: 40000,
       }),
     ).toBe(
       "<context>\n<environment>\ncwd: /work/app\nos: Linux 6.18.0 (x86_64)\nshell: zsh (commands run in bash -c)\ndate: 2026-12-04\nsandbox: workspace-write (commands can write in the workspace and in the folder of transcript.json)\n</environment>\n</context>\n\n",
     )
+  })
+
+  it("puts the harness facts right after the environment for a Creator session", () => {
+    expect(
+      contextBlock({
+        environment,
+        sandbox: "workspace-write",
+        userInstructions: [],
+        projectInstructions: [],
+        skills: [],
+        bridgeNote: null,
+        harness: { checkout: "/opt/dsh/", webGuiUrl: "https://gui.test/" },
+        maxChars: 40000,
+      }),
+    ).toBe(
+      [
+        "<context>",
+        "<environment>",
+        "cwd: /work/app",
+        "os: Linux 6.18.0 (x86_64)",
+        "shell: zsh (commands run in bash -c)",
+        "date: 2026-12-04",
+        "sandbox: workspace-write (commands can write in the workspace and in the folder of transcript.json)",
+        "</environment>",
+        "<harness>",
+        'Current DeepSeek Harness implementation checkout: "/opt/dsh/".',
+        "The checkout location and current working directory are separate values and may differ.",
+        'Current DeepSeek Harness Web GUI URL: "https://gui.test/".',
+        "You are interacting with the user through this DeepSeek Harness Web GUI.",
+        'When the user refers to "this page", "this GUI", or "this app" without naming another target, they mean this GUI.',
+        "The browser provides no implicit DOM, route, or screenshot context.",
+        "The client-plugin HMR receiver is active, but client-plugin changes reload without a refresh only while `pnpm run dev:web` is also running from this same checkout to rebuild their bundles.",
+        "Every other change — the apps/web shell and plain packages — requires rebuilding the affected Web artifacts and verifying this existing URL after a page refresh.",
+        "Starting another server does not update this GUI.",
+        "The apps/web Vite entry builds the shell but is not a standalone application because only dsh web injects window.__DSH_BOOT__.",
+        "</harness>",
+        "</context>",
+        "",
+        "",
+      ].join("\n"),
+    )
+  })
+
+  it("leaves out the rules of the harness context texts", () => {
+    const block = contextBlock({
+      environment,
+      sandbox: "workspace-write",
+      userInstructions: [],
+      projectInstructions: [],
+      skills: [],
+      bridgeNote: null,
+      harness: { checkout: "/opt/dsh/", webGuiUrl: "https://gui.test/" },
+      maxChars: 40000,
+    })
+    for (const rule of [
+      "never infer the working directory",
+      "Use pwd",
+      "Use this checkout only",
+      "Do not start a replacement server",
+      "use a managed background job",
+    ]) {
+      expect(block).not.toContain(rule)
+    }
+  })
+
+  it("keeps the Web GUI facts when only the checkout is not known", () => {
+    const block = contextBlock({
+      environment,
+      sandbox: "workspace-write",
+      userInstructions: [],
+      projectInstructions: [],
+      skills: [],
+      bridgeNote: null,
+      harness: { checkout: null, webGuiUrl: "https://gui.test/" },
+      maxChars: 40000,
+    })
+    expect(block).toContain(
+      [
+        "<harness>",
+        "The DeepSeek Harness implementation checkout is not known in this session.",
+        'Current DeepSeek Harness Web GUI URL: "https://gui.test/".',
+        "You are interacting with the user through this DeepSeek Harness Web GUI.",
+      ].join("\n"),
+    )
+    expect(block).not.toContain("separate values")
+  })
+
+  it("says plainly when a harness fact is not known", () => {
+    const block = contextBlock({
+      environment,
+      sandbox: "workspace-write",
+      userInstructions: [],
+      projectInstructions: [],
+      skills: [],
+      bridgeNote: null,
+      harness: { checkout: null, webGuiUrl: null },
+      maxChars: 40000,
+    })
+    expect(block).toContain(
+      [
+        "<harness>",
+        "The DeepSeek Harness implementation checkout is not known in this session.",
+        "The DeepSeek Harness Web GUI URL is not known in this session.",
+        "</harness>",
+      ].join("\n"),
+    )
+    expect(block).not.toContain("You are interacting with the user")
+  })
+
+  it("leaves the harness section out of a freehand session", () => {
+    const block = contextBlock({
+      environment,
+      sandbox: "workspace-write",
+      userInstructions: [],
+      projectInstructions: [],
+      skills: [],
+      bridgeNote: null,
+      harness: null,
+      maxChars: 40000,
+    })
+    expect(block).not.toContain("<harness>")
   })
 
   it("names the git repository and adds user and project instructions in order", () => {
@@ -150,6 +296,7 @@ describe("first message context", () => {
         ],
         skills: [],
         bridgeNote: null,
+        harness: null,
         maxChars: 40000,
       }),
     ).toBe(
@@ -186,6 +333,7 @@ describe("first message context", () => {
       userInstructions: [],
       projectInstructions: [],
       bridgeNote: null,
+      harness: null,
       skills: [
         {
           name: "use-nix",
@@ -216,6 +364,7 @@ describe("first message context", () => {
       projectInstructions: [],
       skills: [],
       bridgeNote: null,
+      harness: null,
       maxChars: 4,
     })
     expect(block).toContain(

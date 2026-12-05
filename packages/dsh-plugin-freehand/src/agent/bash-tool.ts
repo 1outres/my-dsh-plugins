@@ -11,7 +11,7 @@ import {
 } from "@deepseek-ai/dsh-tools"
 import { bashMetaOf, bashText, commandOutputOf, readBashMeta } from "../core/bash-meta"
 import { shownOutput, validateBashArguments } from "../core/bash-output"
-import type { BashArguments, BashStatus } from "../core/types"
+import { BASH_TOOL_NAME, type BashArguments, type BashStatus } from "../core/types"
 import type { CommandRun } from "./command"
 import type { FailureKey, FailureNotices } from "./notices"
 import { type CommandOutput, messageOf } from "./output"
@@ -43,7 +43,7 @@ export const DESCRIPTION_PARAMETER =
 
 export function createBashTool(deps: BashToolDeps): ToolDefinition {
   return {
-    name: "bash",
+    name: BASH_TOOL_NAME,
     description: bashDescription(deps.defaultTimeoutSeconds),
     parameters: {
       type: "object",

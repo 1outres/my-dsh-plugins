@@ -35,12 +35,11 @@ function definition(name: string, description: string): ToolDefinition {
   }
 }
 
+const allTools = [presetTool, globalTool, otherPresetTool]
+
 const tools = {
-  definitions: (view?: object) => (view === scope ? [presetTool] : [globalTool, otherPresetTool]),
-  executable: (name: string, view?: object) => {
-    const pool = view === scope ? [presetTool] : [globalTool, otherPresetTool]
-    return pool.find((tool) => tool.name === name)
-  },
+  definitions: () => allTools,
+  executable: (name: string) => allTools.find((tool) => tool.name === name),
 } as unknown as ToolsService
 
 const pipeline = {

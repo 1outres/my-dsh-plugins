@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { registerPrompt } from "../src/agent/prompt"
 import { renderPrompt } from "../src/core/prompt"
 
-function setup() {
+function setup(creator = false) {
   const sections: PromptSection[] = []
   const contexts: PromptContext[] = []
   let suppressed = 0
@@ -27,6 +27,7 @@ function setup() {
     transcriptPath: (agent) => `/h/freehand/${agent.id}/transcript.json`,
     workingDirectory: (agent) => `/work/${agent.id}`,
     progressUpdates: true,
+    creator,
   })
   return { sections, contexts, suppressed: () => suppressed }
 }
@@ -49,7 +50,25 @@ describe("prompt registration", () => {
         interactive: true,
         progressUpdates: true,
         workingDirectory: "/work/s9",
+        creator: false,
       }),
+    )
+  })
+
+  it("adds the Creator purpose to the complete prompt", () => {
+    const { sections } = setup(true)
+    const text = sections[0]?.text as (context: object) => string
+    expect(text({ agent: { id: "s9" } })).toBe(
+      renderPrompt({
+        transcriptPath: "/h/freehand/s9/transcript.json",
+        interactive: true,
+        progressUpdates: true,
+        workingDirectory: "/work/s9",
+        creator: true,
+      }),
+    )
+    expect(text({ agent: { id: "s9" } })).toContain(
+      "You are a coding agent. You help the user customize DeepSeek Harness itself. ",
     )
   })
 

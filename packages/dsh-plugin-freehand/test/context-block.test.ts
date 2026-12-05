@@ -1,17 +1,19 @@
 import { describe, expect, it } from "vitest"
 import { type ContextPorts, gatherContextBlock } from "../src/agent/context-block"
-import type { EnvironmentFacts, SkillListing } from "../src/core/types"
+import type { EnvironmentFacts, HarnessFacts, SkillListing } from "../src/core/types"
 
 function setup(
   files: Record<string, string>,
   directories: string[] = [],
   skills: SkillListing[] = [],
   note: string | null = null,
+  harness: HarnessFacts | null = null,
 ) {
   const environments: [string, string | null][] = []
   const ports: ContextPorts = {
     skills: async () => skills,
     bridgeNote: () => note,
+    harness: () => harness,
     isFile: async (path) => path in files,
     userInstructionPaths: ["/home/u/.dsh/AGENTS.md", "/home/u/.agents/AGENTS.md"],
     fileText: async (path) => files[path] ?? null,
@@ -143,6 +145,21 @@ describe("first message context", () => {
     expect(block).not.toContain("gone")
     expect(block).not.toContain("virtual")
     expect(block).not.toContain("human")
+  })
+
+  it("adds the harness facts of a Creator session", async () => {
+    const { ports } = setup({}, [], [], null, {
+      checkout: "/opt/dsh/",
+      webGuiUrl: "https://gui.test/",
+    })
+    const block = await gatherContextBlock(ports, "/work", "read-only", 40000)
+    expect(block).toContain("</environment>\n<harness>\n")
+    expect(block).toContain('Current DeepSeek Harness implementation checkout: "/opt/dsh/".')
+    expect(block).toContain('Current DeepSeek Harness Web GUI URL: "https://gui.test/".')
+    expect(block).toContain(
+      "You are interacting with the user through this DeepSeek Harness Web GUI.",
+    )
+    expect(block).toContain("</harness>\n</context>")
   })
 
   it("puts the tools bridge note last when the bridge is open", async () => {

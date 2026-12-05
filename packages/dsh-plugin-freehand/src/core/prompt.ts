@@ -2,22 +2,32 @@ import { PROGRESS_PROMPT } from "./progress"
 import type {
   ContextBlockInput,
   EnvironmentFacts,
+  HarnessFacts,
   InstructionFile,
   PromptInput,
   SandboxMode,
   SkillEntry,
 } from "./types"
 
-export const FREEHAND_PROMPT = [
-  "You are a coding agent. You run inside a minimal framework: one loop that sends this conversation to you, executes the tools you call, and appends their results. Nothing else is decided for you. How you approach the task, how you use your context, and so on are all yours to manage. We do not restrict how you complete the task; your goal is to complete it as efficiently and accurately as possible, giving it your best effort.",
-  "",
-  "Tool: bash.",
-  "",
-  "Your editable context is stored in {transcript_path}. The framework writes it after every turn. You can edit it to remove, shorten or reorganize anything; if the file changes, your version is what gets sent next. Good context management should reduce overhead and remove irrelevant information from the context so you can stay more focused and do better work. To view an image, add it as {image_part} to {transcript_path}; you will see it on the next turn.",
-  "",
-  "After each turn the framework appends one line with the turn number, the current context size, tokens and cost so far, and elapsed time. When the task is done, reply without calling a tool: that reply ends the task, so say what was produced and where.",
-  "",
-].join("\n")
+export const CREATOR_PURPOSE = "You help the user customize DeepSeek Harness itself."
+
+const FIRST_SENTENCE = "You are a coding agent."
+
+function freehandPrompt(creator: boolean): string {
+  const purpose = creator ? ` ${CREATOR_PURPOSE}` : ""
+  return [
+    `${FIRST_SENTENCE}${purpose} You run inside a minimal framework: one loop that sends this conversation to you, executes the tools you call, and appends their results. Nothing else is decided for you. How you approach the task, how you use your context, and so on are all yours to manage. We do not restrict how you complete the task; your goal is to complete it as efficiently and accurately as possible, giving it your best effort.`,
+    "",
+    "Tool: bash.",
+    "",
+    "Your editable context is stored in {transcript_path}. The framework writes it after every turn. You can edit it to remove, shorten or reorganize anything; if the file changes, your version is what gets sent next. Good context management should reduce overhead and remove irrelevant information from the context so you can stay more focused and do better work. To view an image, add it as {image_part} to {transcript_path}; you will see it on the next turn.",
+    "",
+    "After each turn the framework appends one line with the turn number, the current context size, tokens and cost so far, and elapsed time. When the task is done, reply without calling a tool: that reply ends the task, so say what was produced and where.",
+    "",
+  ].join("\n")
+}
+
+export const FREEHAND_PROMPT = freehandPrompt(false)
 
 export const IMAGE_PART =
   'a user or tool item with the block {"type": "image", "path": "/absolute/file.png"}'
@@ -46,10 +56,9 @@ export function withoutRepeatedText(files: readonly InstructionFile[]): Instruct
 }
 
 export function renderPrompt(input: PromptInput): string {
-  const prompt = FREEHAND_PROMPT.replaceAll(
-    "{transcript_path}",
-    () => input.transcriptPath,
-  ).replaceAll("{image_part}", () => IMAGE_PART)
+  const prompt = freehandPrompt(input.creator)
+    .replaceAll("{transcript_path}", () => input.transcriptPath)
+    .replaceAll("{image_part}", () => IMAGE_PART)
   const workingDirectory = `Working directory: ${input.workingDirectory}\n`
   const note = input.interactive ? INTERACTIVE_NOTE : ""
   const progress = input.progressUpdates ? PROGRESS_PROMPT : ""
@@ -70,6 +79,7 @@ export function sandboxDescription(mode: SandboxMode): string {
 export function contextBlock(input: ContextBlockInput): string {
   const environment = `${environmentLines(input.environment)}\nsandbox: ${sandboxDescription(input.sandbox)}`
   const parts = [`<environment>\n${environment}\n</environment>`]
+  if (input.harness !== null) parts.push(harnessPart(input.harness))
   for (const file of input.userInstructions) {
     parts.push(instructionPart(file, "user_instructions", input.maxChars))
   }
@@ -79,6 +89,44 @@ export function contextBlock(input: ContextBlockInput): string {
   if (input.skills.length > 0) parts.push(skillsPart(input.skills))
   if (input.bridgeNote !== null) parts.push(input.bridgeNote)
   return `<context>\n${parts.join("\n")}\n</context>\n\n`
+}
+
+export const HARNESS_CHECKOUT_UNKNOWN =
+  "The DeepSeek Harness implementation checkout is not known in this session."
+
+export const HARNESS_WEB_GUI_UNKNOWN =
+  "The DeepSeek Harness Web GUI URL is not known in this session."
+
+export const HARNESS_CHECKOUT_SEPARATE =
+  "The checkout location and current working directory are separate values and may differ."
+
+export const HARNESS_WEB_GUI_FACTS = [
+  "You are interacting with the user through this DeepSeek Harness Web GUI.",
+  'When the user refers to "this page", "this GUI", or "this app" without naming another target, they mean this GUI.',
+  "The browser provides no implicit DOM, route, or screenshot context.",
+  "The client-plugin HMR receiver is active, but client-plugin changes reload without a refresh only while `pnpm run dev:web` is also running from this same checkout to rebuild their bundles.",
+  "Every other change — the apps/web shell and plain packages — requires rebuilding the affected Web artifacts and verifying this existing URL after a page refresh.",
+  "Starting another server does not update this GUI.",
+  "The apps/web Vite entry builds the shell but is not a standalone application because only dsh web injects window.__DSH_BOOT__.",
+] as const
+
+function harnessPart(facts: HarnessFacts): string {
+  const lines: string[] = []
+  if (facts.checkout === null) {
+    lines.push(HARNESS_CHECKOUT_UNKNOWN)
+  } else {
+    lines.push(
+      `Current DeepSeek Harness implementation checkout: ${JSON.stringify(facts.checkout)}.`,
+    )
+    lines.push(HARNESS_CHECKOUT_SEPARATE)
+  }
+  if (facts.webGuiUrl === null) {
+    lines.push(HARNESS_WEB_GUI_UNKNOWN)
+  } else {
+    lines.push(`Current DeepSeek Harness Web GUI URL: ${JSON.stringify(facts.webGuiUrl)}.`)
+    lines.push(...HARNESS_WEB_GUI_FACTS)
+  }
+  return `<harness>\n${lines.join("\n")}\n</harness>`
 }
 
 export function instructionDirectories(cwd: string, gitRoot: string | null): string[] {

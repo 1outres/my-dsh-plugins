@@ -6,6 +6,7 @@ import {
 } from "../core/prompt"
 import type {
   EnvironmentFacts,
+  HarnessFacts,
   InstructionFile,
   SandboxMode,
   SkillEntry,
@@ -20,6 +21,7 @@ export interface ContextPorts {
   skills(): Promise<SkillListing[]>
   environment(cwd: string, gitRoot: string | null): EnvironmentFacts
   bridgeNote(): string | null
+  harness(): HarnessFacts | null
 }
 
 export async function gatherContextBlock(
@@ -43,6 +45,7 @@ export async function gatherContextBlock(
     projectInstructions,
     skills: await skillEntries(ports),
     bridgeNote: ports.bridgeNote(),
+    harness: ports.harness(),
     maxChars,
   })
 }

@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest"
-import { Config } from "../src/config"
+import { AgentConfig, Config } from "../src/config"
+
+describe("agent config", () => {
+  it("adds the creator flag to the freehand settings", () => {
+    expect(AgentConfig({})).toEqual({ creator: false, freehand: Config({}) })
+  })
+
+  it("takes the creator flag from the preset row", () => {
+    expect(AgentConfig({ creator: true }).creator).toBe(true)
+  })
+})
 
 describe("config", () => {
   it("has Freehand's defaults", () => {

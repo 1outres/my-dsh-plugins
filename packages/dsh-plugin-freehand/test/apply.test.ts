@@ -2,7 +2,13 @@ import type { PresetDefinition } from "@deepseek-ai/dsh-agent-preset-registry"
 import { describe, expect, it, vi } from "vitest"
 import { Config } from "../src/config"
 import { apply, inject, name } from "../src/index"
-import { AGENT_ENTRY, PRESET_ID, presetDefinition } from "../src/preset"
+import {
+  AGENT_ENTRY,
+  CREATOR_PRESET_ID,
+  creatorPresetDefinition,
+  PRESET_ID,
+  presetDefinition,
+} from "../src/preset"
 
 vi.mock("../src/host/context-remote", () => ({ FreehandContextRemote: class {} }))
 
@@ -60,19 +66,20 @@ describe("freehand plugin entry", () => {
     expect(inject).toEqual(["agentPresets"])
   })
 
-  it("registers the freehand preset for as long as the plugin runs", async () => {
+  it("registers the freehand and creator presets for as long as the plugin runs", async () => {
     const { ctx, registered, cleanups, injected, unregistered } = contextOf()
     const config = Config({ bashTimeoutSeconds: 30 })
     apply(ctx as never, config)
     await Promise.resolve()
 
-    expect(registered).toEqual([presetDefinition(config)])
+    expect(registered).toEqual([presetDefinition(config), creatorPresetDefinition(config)])
+    expect(registered.map((definition) => definition.id)).toEqual([PRESET_ID, CREATOR_PRESET_ID])
     expect(injected).toEqual([
       ["sessions", "sessionPersistence"],
       ["sessionProjections", "sessionQuery", "tokenMeter"],
     ])
     for (const cleanup of cleanups) await cleanup()
-    expect(unregistered()).toBe(1)
+    expect(unregistered()).toBe(2)
   })
 
   it("serves the model's context view only where the session services exist", () => {
@@ -88,8 +95,21 @@ describe("freehand preset", () => {
     const definition = presetDefinition(config)
     expect(definition.id).toBe(PRESET_ID)
     expect(definition.name).toBe("Freehand")
-    expect(definition.plugins[0]).toEqual({ id: "agent", name: AGENT_ENTRY, config })
+    expect(definition.plugins[0]).toEqual({
+      id: "agent",
+      name: AGENT_ENTRY,
+      config: { creator: false, freehand: config },
+    })
     expect(AGENT_ENTRY).toBe("@1outres/dsh-plugin-freehand/agent")
+  })
+
+  it("mounts the same agent entry for the creator preset, marked as a creator", () => {
+    const definition = creatorPresetDefinition(Config({}))
+    expect(definition.plugins[0]).toEqual({
+      id: "agent",
+      name: AGENT_ENTRY,
+      config: { creator: true, freehand: Config({}) },
+    })
   })
 
   it("finds skills in the same places as the standard preset", () => {

@@ -14,6 +14,7 @@ export interface PromptFacts {
   transcriptPath(agent: Agent): string
   workingDirectory(agent: Agent): string
   readonly progressUpdates: boolean
+  readonly creator: boolean
 }
 
 export function registerPrompt(systemPrompt: PromptRegistry, facts: PromptFacts): void {
@@ -31,6 +32,7 @@ export function registerPrompt(systemPrompt: PromptRegistry, facts: PromptFacts)
         interactive: true,
         progressUpdates: facts.progressUpdates,
         workingDirectory: facts.workingDirectory(context.agent),
+        creator: facts.creator,
       })
     },
   })

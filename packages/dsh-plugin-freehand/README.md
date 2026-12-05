@@ -11,7 +11,9 @@ dsh plugin add @1outres/dsh-plugin-freehand
 
 Or install it with every plugin in the repository through the
 [`@1outres/dsh-plugins`](../dsh-plugins) bundle. Enable one or the other: both
-insert the same `freehand` row.
+insert the same `freehand` row. That row registers two presets, `freehand`
+and its Creator variant `freehand-creator` (see
+[The Freehand Creator preset](#the-freehand-creator-preset)).
 
 > **Status:** built and covered by unit tests, a scripted run of the real DSH
 > agent loop, and a scripted goal round that completes through the tools
@@ -67,6 +69,10 @@ An agent of the `freehand` preset sees only four things:
    `deepseek/` or `gw-` is ignored. A `prices` entry for the exact
    `provider/model` wins over the table. The cost is left out when a call used
    a model with no price. The line is added to every bash result.
+
+The Creator variant sees the same four, plus the facts of the `<harness>`
+section of the first message (see
+[The Freehand Creator preset](#the-freehand-creator-preset)).
 
 ### Progress updates
 
@@ -350,12 +356,31 @@ mistake in the command line, the JSON, or the tool name.
 
 ### Which tools are offered
 
-Every tool the preset mounts and every global tool of the session is offered:
-MCP server tools and resources, `web_search`, `web_fetch`, the goal tools,
-`present`, `task_board`, `ask_user_question`, the job and schedule tools,
-the file tools, the browser tools, the remote tools, the subagent and workflow
-tools, the office tools, and the person's own plugins. Only `bridge.deny`
-takes names away. Its default names cannot work through the bridge:
+The bridge offers every tool of the step: the tools the preset mounts, the
+global tools of the session, and a tool whose registration declares a step
+condition (`when`) when that condition holds for this step. DSH evaluates the
+condition itself, with the agent, the model selection and the signal of the
+step, exactly as it does for a direct call. The preset does not hide tools from
+the registry: it installs a tool executor that shows only `bash` in the
+request, so every other tool stays in the step's set and the bridge reaches it
+there. MCP server tools and resources, `present`, `task_board`,
+`ask_user_question`, the goal tools, the job and schedule tools, the file
+tools, the browser tools, the remote tools, the subagent and workflow tools,
+the office tools, the `cordis_inspect_*` tools of the Creator preset, the
+plugin tools, and the person's own plugins are offered this way. Only
+`bridge.deny` takes names away.
+
+A tool whose condition does not hold is not offered, and a call to it prints
+`not reachable through the tools bridge: <name>` and exits 2. The decisions
+are the tool plugins' own, so `restart_harness` of
+`@1outres/dsh-plugin-restart` works in a `freehand-creator` session and is
+refused in a plain `freehand` session, the Web tools of
+`@deepseek-ai/dsh-tool-web` (`web_search` and `web_fetch`) are offered
+when that plugin can serve the model route of the step, and `advisor` is
+offered when it is configured. `test/bridge-tools.test.ts` runs the real tool
+registry and checks the table against the tool set of a step.
+
+`bridge.deny`'s default names cannot work through the bridge:
 
 | Pattern    | Why it is refused                                                    |
 | ---------- | -------------------------------------------------------------------- |
@@ -411,9 +436,9 @@ A pattern is a whole-name glob where `*` stands for any part of the name, so
   `bridge.maxQueuePerCall` may wait behind the running one. Later calls are
   refused with `too many calls at once`. Different bash calls and different
   sessions have their own port and ticket and do not interfere.
-- A tool that declares `timeoutMs` gets that deadline from the bridge itself,
-  because the shared timeout policy cannot see a tool through the preset
-  restriction. Otherwise the bash `timeout_s` is the bound: give a call that
+- A tool that declares `timeoutMs` keeps that deadline: the host's tool-call
+  timeout policy wraps the dispatch of the bridged call, exactly as it does for
+  a direct call. Otherwise the bash `timeout_s` is the bound: give a call that
   waits for a person a large enough `timeout_s`.
 - When the command ends, the host aborts the calls still running and waits for
   them for at most the command's remaining `timeout_s` and at most 5 seconds.
@@ -555,11 +580,15 @@ parts, and the freehand bash card still works.
 
 Pick the `freehand` agent preset when you start a session. The `freehand` row
 registers the preset, and the preset mounts this plugin's agent part
-(`@1outres/dsh-plugin-freehand/agent`) as its first plugin. The agent part:
+(`@1outres/dsh-plugin-freehand/agent`) as its first plugin. The same row also
+registers [the Creator variant](#the-freehand-creator-preset), which mounts the
+same agent part with one extra flag. The agent part:
 
 - makes Freehand's prompt the complete system prompt and removes the runtime
   context message (the working directory included);
-- hides every host tool and gives each agent its own `bash`;
+- shows only `bash` in the request and gives each agent its own `bash`; every
+  other tool stays in the step's set for the bridge, and a direct call to one
+  of them fails with `unknown tool` and a hint to use the bridge;
 - lets the bash sandbox write to the session's directory under
   `<DSH home>/freehand/`;
 - drops the host reminders listed in `droppedReminderSources` before they reach
@@ -594,8 +623,13 @@ are:
 - `tool-plugin-manager/tools` (enabled only where a profile context exists)
   and `tool-plugin-market/tools` (disabled)
 
-These rows are hidden from the model by the preset's tool restriction. They
-exist only for the bridge. The one exception is `bash`, which each agent
+The Creator variant mounts the same rows and adds `tool-cordis` after
+`tool-web`; it also enables `tool-plugin-market/tools` wherever a profile
+context exists.
+
+These rows stay out of the request because the freehand tool executor shows
+only `bash`. They exist for the bridge, and DSH still evaluates their step
+conditions for the step. The one exception is `bash`, which each agent
 registers for its own scope.
 
 ### Model-visible text from the mounted rows
@@ -640,6 +674,97 @@ Host rows the freehand preset does not mount (schedules, approval policy
 changes, model switches, session references, action cards) keep doing what
 they did before the bridge and are not part of this list.
 
+## The Freehand Creator preset
+
+The `freehand` row registers a second preset, `freehand-creator` ("Freehand
+Creator"), right after `freehand`. Pick it when the session works on DeepSeek
+Harness itself, the way the shipped `cordis` preset does. It takes the same
+config as `freehand` and mounts the same rows, with three differences:
+
+- it adds the `tool-cordis` row, which provides `cordis_inspect_list` and
+  `cordis_inspect_query`, as `cordis` does;
+- it enables `tool-plugin-market/tools` wherever a profile context exists, as
+  `cordis` does; `tool-plugin-manager/tools` keeps the freehand rule (enabled
+  only where a profile context exists);
+- it passes the variant to the one agent entry in its config:
+  `{ creator: true, freehand: <the row config> }`. There is no second agent
+  entry, so both presets run the same code.
+
+### The Creator prompt
+
+The prompt is the freehand prompt with one sentence added right after its first
+sentence: `You help the user customize DeepSeek Harness itself.` It is worded
+as `cordis` words it. The rest of the prompt does not change, and no rule is
+added.
+
+### The Creator first message
+
+A Creator session gets the same first message as a freehand session, and its
+`<context>` block holds one more section, right after `<environment>`:
+
+```text
+<context>
+<environment>
+...
+</environment>
+<harness>
+Current DeepSeek Harness implementation checkout: "/nix/store/...-dsh-0.2.2-rc.5/lib/node_modules/@deepseek-ai/dsh/".
+The checkout location and current working directory are separate values and may differ.
+Current DeepSeek Harness Web GUI URL: "https://dsh.example/".
+You are interacting with the user through this DeepSeek Harness Web GUI.
+When the user refers to "this page", "this GUI", or "this app" without naming another target, they mean this GUI.
+The browser provides no implicit DOM, route, or screenshot context.
+The client-plugin HMR receiver is active, but client-plugin changes reload without a refresh only while `pnpm run dev:web` is also running from this same checkout to rebuild their bundles.
+Every other change — the apps/web shell and plain packages — requires rebuilding the affected Web artifacts and verifying this existing URL after a page refresh.
+Starting another server does not update this GUI.
+The apps/web Vite entry builds the shell but is not a standalone application because only dsh web injects window.__DSH_BOOT__.
+</harness>
+...
+</context>
+```
+
+The checkout path is read the way `@deepseek-ai/dsh-harness-dev-context` reads
+its `SOURCE_ROOT` for the other presets: the plugin resolves that package from
+the running installation's own package (the `installAnchor` of the
+`profileContext` service) and takes the URL four levels above the package
+entry. Nothing of the plugin's own is involved, so a copy of a DSH package in a
+profile cannot change the value. The Web GUI URL is
+`ctx.webApp.getAdvertisedUrl()` while the Web runtime is present, the value
+`dsh-harness-dev-context` states in its runtime context. When a value cannot be
+known, the section says so plainly
+(`The DeepSeek Harness Web GUI URL is not known in this session.`) and no value
+is invented: a session without a `profileContext` knows no checkout, and a
+session without the Web runtime knows no URL.
+
+#### What the section includes and what it leaves out
+
+`@deepseek-ai/dsh-harness-dev-context` builds its two guidance texts
+(`HARNESS_SOURCE_PROMPT` and `WEB_SURFACE_PROMPT`) as constant strings beside
+the prompt sections it registers. The package exports only `name`, `inject`
+and `apply`, so there is nothing to import. Copying the strings would let them
+drift from the installed package, so the port does not copy them. It keeps every
+sentence that states how the environment is, and drops the sentences that tell
+the model what to do:
+
+- "never infer the working directory from the checkout path" (the fact that the
+  two values are separate is kept);
+- "Use pwd to determine the current working directory";
+- "Use this checkout only to inspect or extend DSH itself";
+- "Do not start a replacement server unless the user asks; if one is needed, use
+  a managed background job and verify its exact URL".
+
+Everything else is in `<harness>` as a fact: the checkout path, that the
+checkout and the working directory are separate values, the Web GUI URL, that
+the model and the person meet through this GUI, that "this page", "this GUI" and
+"this app" mean this GUI, that the browser gives no DOM, route or screenshot
+context, that the client-plugin HMR receiver is active and reloads without a
+refresh only while `pnpm run dev:web` runs from the checkout, that every other
+change needs rebuilt Web artifacts and a page refresh, that another server does
+not update this GUI, and that the apps/web Vite entry is not standalone.
+
+The section gives no instruction. The rest of the first message and the prompt
+do not change, and the model can edit the section away like any other item.
+
 ## Cleanup
 
 The freehand home grows: one folder and one state file per session, and one
@@ -666,8 +791,8 @@ alone.
 
 ## Configuration
 
-The `freehand` row takes these fields. The preset passes them on to its agent
-part, so a change reloads the preset.
+The `freehand` row takes these fields. Both presets pass them on to the one
+agent part, so a change reloads the presets.
 
 | Field                      | Default                                                                      | Meaning                                                                                                                          |
 | -------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |

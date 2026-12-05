@@ -9,6 +9,7 @@ import { bridgeNote } from "../core/bridge-note"
 import { sessionPaths } from "../core/files"
 import { installBridgeScript } from "./bridge-cli"
 import {
+  type BridgeLookup,
   type BridgePipeline,
   type BridgeTools,
   bridgeTools,
@@ -49,11 +50,12 @@ export async function createBridge(ports: BridgePorts): Promise<Bridge> {
     parentPath === undefined || parentPath === ""
       ? script.directory
       : `${script.directory}:${parentPath}`
-  const reachable: BridgeTools = bridgeTools(ports.tools, ports.scope, ports.config.deny)
+  const reachable: BridgeTools = bridgeTools(ports.tools, ports.config.deny)
+  const noteLookup: BridgeLookup = { scope: ports.scope, toolSet: undefined }
   return {
     note: () => {
-      if (reachable.all().length === 0) return null
-      return bridgeNote(reachable.mcpServers())
+      if (reachable.all(noteLookup).length === 0) return null
+      return bridgeNote(reachable.mcpServers(noteLookup))
     },
     open: async (agent, exec) => {
       const ticket = mintTicket()

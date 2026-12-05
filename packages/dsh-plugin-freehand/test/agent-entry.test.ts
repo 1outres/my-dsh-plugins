@@ -5,6 +5,7 @@ import type { SessionEvent } from "@deepseek-ai/dsh-session"
 import type {
   PostToolDecision,
   ToolDefinition,
+  ToolExecutor,
   ToolRestriction,
   ToolRunContext,
 } from "@deepseek-ai/dsh-tools"
@@ -92,6 +93,7 @@ function setup(options: SetupOptions = {}) {
   const listeners = new Map<string, { listener: Listener; options?: object }>()
   const registered: ToolDefinition[] = []
   const agentTools: ToolDefinition[] = []
+  const executors: ToolExecutor[] = []
   const agentContexts: string[] = []
   const restrictions: ToolRestriction[] = []
   const cleanups: (() => void)[] = []
@@ -157,6 +159,10 @@ function setup(options: SetupOptions = {}) {
     tools: {
       restrict: (restriction: ToolRestriction) => {
         restrictions.push(restriction)
+        return () => {}
+      },
+      setExecutor: (executor: ToolExecutor) => {
+        executors.push(executor)
         return () => {}
       },
       register: (tool: ToolDefinition) => {
@@ -227,6 +233,7 @@ function setup(options: SetupOptions = {}) {
     registered,
     agentTools,
     agentContexts,
+    executors,
     restrictions,
     cleanups,
     agent,
@@ -286,18 +293,23 @@ describe("agent entry", () => {
     ])
   })
 
-  it("hides every host tool and keeps a bash copy in the preset scope", async () => {
+  it("shows only bash to the model and keeps every other tool for the step", async () => {
     const setupResult = setup()
-    await wireAgentEntry(setupResult.ctx as never, Config({}), hostOf(setupResult.store))
-    expect(setupResult.restrictions).toEqual([{ allow: [] }])
-    expect(setupResult.registered.map((tool) => tool.name)).toEqual(["bash"])
+    await wireAgentEntry(setupResult.ctx as never, Config({}), hostOf(setupResult.store), null)
+    expect(setupResult.restrictions).toEqual([])
+    const executor = setupResult.executors[0]
+    if (executor === undefined) throw new Error("expected an executor")
+    const bash = setupResult.registered[0] as ToolDefinition
+    const schemas = executor.describe([BRIDGE_TOOL, bash]).schemas
+    expect(schemas.map((schema) => schema.name)).toEqual(["bash"])
+    expect(bash.name).toBe("bash")
     expect(setupResult.log).toContain("suppressed")
     expect(setupResult.listeners.get("agent/pre-step")?.options).toEqual({ prepend: true })
   })
 
   it("gives each running agent its own bash and a writable session directory", async () => {
     const { ctx, store, listeners, agentTools, agentContexts, log, cleanups, agent } = setup()
-    await wireAgentEntry(ctx as never, Config({}), hostOf(store))
+    await wireAgentEntry(ctx as never, Config({}), hostOf(store), null)
     const status = listeners.get("agent/status")?.listener as (payload: object) => void
     status({ agent, status: "running" })
     status({ agent, status: "running" })
@@ -312,7 +324,7 @@ describe("agent entry", () => {
 
   it("gives each command its own bridge and closes it afterwards", async () => {
     const { ctx, store, agent, registered, shellRequests } = setup()
-    await wireAgentEntry(ctx as never, Config({}), hostOf(store))
+    await wireAgentEntry(ctx as never, Config({}), hostOf(store), null)
     const tool = registered[0] as ToolDefinition
     await tool.execute({ command: "echo hi" }, execRequest(agent))
     const environment = shellRequests[0]?.env
@@ -327,7 +339,7 @@ describe("agent entry", () => {
     const { ctx, store, agent, registered, shellRequests, options, errors } = setup({
       failScript: true,
     })
-    await wireAgentEntry(ctx as never, Config({}), hostOf(store, options))
+    await wireAgentEntry(ctx as never, Config({}), hostOf(store, options), null)
     expect(errors).toEqual(["freehand: the tools bridge did not start: read-only home"])
     const tool = registered[0] as ToolDefinition
     const value = (await tool.execute({ command: "echo hi" }, execRequest(agent))) as {
@@ -341,7 +353,7 @@ describe("agent entry", () => {
   it("starts the bridge again on the next command after a failure", async () => {
     const options: SetupOptions = { failScript: true }
     const { ctx, store, agent, registered, shellRequests, errors, infos } = setup()
-    await wireAgentEntry(ctx as never, Config({}), hostOf(store, options))
+    await wireAgentEntry(ctx as never, Config({}), hostOf(store, options), null)
     const tool = registered[0] as ToolDefinition
     await tool.execute({ command: "echo one" }, execRequest(agent))
     expect(shellRequests[0]?.env).toEqual({})
@@ -359,7 +371,7 @@ describe("agent entry", () => {
 
   it("does not start the bridge without a scope and says why", async () => {
     const { ctx, store, agent, registered, shellRequests, errors } = setup({ unscoped: true })
-    await wireAgentEntry(ctx as never, Config({}), hostOf(store))
+    await wireAgentEntry(ctx as never, Config({}), hostOf(store), null)
     const message = "the plugin has no scope, so it cannot see the tools of the preset"
     expect(errors).toEqual([`freehand: the tools bridge did not start: ${message}`])
     const tool = registered[0] as ToolDefinition
@@ -372,7 +384,7 @@ describe("agent entry", () => {
 
   it("shows a bridge start failure in the first message", async () => {
     const { ctx, store, agent, listeners, options, registered } = setup({ failScript: true })
-    await wireAgentEntry(ctx as never, Config({}), hostOf(store, options))
+    await wireAgentEntry(ctx as never, Config({}), hostOf(store, options), null)
     const emptyAgent = {
       ...agent,
       session: { ...agent.session, surface: { ...agent.session.surface, nodes: [] } },
@@ -396,9 +408,48 @@ describe("agent entry", () => {
     expect(value.text).not.toContain("[harness] tools bridge")
   })
 
+  it("puts the harness facts in the first message of a creator session", async () => {
+    const { ctx, store, listeners, agent } = setup()
+    await wireAgentEntry(ctx as never, Config({}), hostOf(store), {
+      checkout: "/opt/dsh/",
+      webGuiUrl: () => "https://gui.test/",
+    })
+    const emptyAgent = {
+      ...agent,
+      session: { ...agent.session, surface: { ...agent.session.surface, nodes: [] } },
+    }
+    const decision = await preStepOf(listeners)(
+      { agent: emptyAgent, signal: new AbortController().signal },
+      async () => ({ kind: "enter" as const, messages: [] }),
+    )
+    const text = decision.messages[0]?.content[0]?.text ?? ""
+    expect(text).toContain(
+      '<harness>\nCurrent DeepSeek Harness implementation checkout: "/opt/dsh/".',
+    )
+    expect(text).toContain('Current DeepSeek Harness Web GUI URL: "https://gui.test/".')
+    expect(text).toContain(
+      "You are interacting with the user through this DeepSeek Harness Web GUI.",
+    )
+    expect(text).toContain("</harness>")
+  })
+
+  it("leaves the harness section out of a freehand session", async () => {
+    const { ctx, store, listeners, agent } = setup()
+    await wireAgentEntry(ctx as never, Config({}), hostOf(store), null)
+    const emptyAgent = {
+      ...agent,
+      session: { ...agent.session, surface: { ...agent.session.surface, nodes: [] } },
+    }
+    const decision = await preStepOf(listeners)(
+      { agent: emptyAgent, signal: new AbortController().signal },
+      async () => ({ kind: "enter" as const, messages: [] }),
+    )
+    expect(decision.messages[0]?.content[0]?.text).not.toContain("<harness>")
+  })
+
   it("leaves the command alone when the bridge is off", async () => {
     const { ctx, store, agent, registered, shellRequests } = setup()
-    await wireAgentEntry(ctx as never, Config({ bridge: { enabled: false } }), hostOf(store))
+    await wireAgentEntry(ctx as never, Config({ bridge: { enabled: false } }), hostOf(store), null)
     const tool = registered[0] as ToolDefinition
     const value = (await tool.execute({ command: "echo hi" }, execRequest(agent))) as {
       text: string
@@ -410,7 +461,7 @@ describe("agent entry", () => {
   it("reports a transcript sync failure once until it recovers", async () => {
     const { ctx, store, listeners, agent } = setup()
     const options: SetupOptions = { failTranscript: true }
-    await wireAgentEntry(ctx as never, Config({}), hostOf(store, options))
+    await wireAgentEntry(ctx as never, Config({}), hostOf(store, options), null)
     const preStep = listeners.get("agent/pre-step")?.listener as (
       payload: { agent: unknown; signal: AbortSignal },
       next: () => Promise<{ kind: "enter"; messages: unknown[] }>,
@@ -439,7 +490,7 @@ describe("agent entry", () => {
 
   it("writes the whole conversation to transcript.json when the agent goes idle", async () => {
     const { ctx, store, listeners, agent, nodes } = setup()
-    await wireAgentEntry(ctx as never, Config({}), hostOf(store))
+    await wireAgentEntry(ctx as never, Config({}), hostOf(store), null)
     const status = listeners.get("agent/status")?.listener as (payload: object) => void
     status({ agent, status: "idle" })
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -457,7 +508,7 @@ describe("agent entry", () => {
         event(4, "turn/start", { turn: 2 }),
       ],
     })
-    await wireAgentEntry(ctx as never, Config({}), hostOf(store))
+    await wireAgentEntry(ctx as never, Config({}), hostOf(store), null)
     const run = (step: number) =>
       preStepOf(listeners)({ agent, signal: new AbortController().signal, step }, async () => ({
         kind: "enter" as const,
@@ -471,7 +522,7 @@ describe("agent entry", () => {
 
   it("gives an interrupted command Freehand's result text", async () => {
     const { ctx, store, listeners } = setup()
-    await wireAgentEntry(ctx as never, Config({}), hostOf(store))
+    await wireAgentEntry(ctx as never, Config({}), hostOf(store), null)
     const post = listeners.get("tools/post-execute")?.listener as unknown as (
       exec: unknown,
       result: unknown,
@@ -517,7 +568,7 @@ describe("agent entry", () => {
         }),
       ],
     })
-    await wireAgentEntry(ctx as never, Config({}), hostOf(store))
+    await wireAgentEntry(ctx as never, Config({}), hostOf(store), null)
     const stopping = listeners.get("agent/turn-stopping")?.listener as (payload: {
       agent: unknown
     }) => void
@@ -533,7 +584,7 @@ describe("agent entry", () => {
       nodes,
       extraEvents: [event(2, "turn/start", { turn: 1 })],
     })
-    await wireAgentEntry(ctx as never, Config({}), hostOf(store))
+    await wireAgentEntry(ctx as never, Config({}), hostOf(store), null)
     const stopping = listeners.get("agent/turn-stopping")?.listener as (payload: {
       agent: unknown
     }) => void
@@ -560,7 +611,7 @@ describe("agent entry", () => {
       nodes,
       extraEvents: [event(2, "turn/start", { turn: 1 }), ...silent],
     })
-    await wireAgentEntry(ctx as never, Config({}), hostOf(store))
+    await wireAgentEntry(ctx as never, Config({}), hostOf(store), null)
     const decision = await preStepOf(listeners)(
       { agent, signal: new AbortController().signal, step: 6 },
       async () => ({ kind: "enter", messages: [] }),
@@ -572,7 +623,7 @@ describe("agent entry", () => {
 
   it("runs a command for the agent and writes its transcript without the running call", async () => {
     const { ctx, store, agent, registered, nodes } = setup()
-    await wireAgentEntry(ctx as never, Config({}), hostOf(store))
+    await wireAgentEntry(ctx as never, Config({}), hostOf(store), null)
     const tool = registered[0] as ToolDefinition
     const value = (await tool.execute({ command: "echo hi" }, {
       callId: "c1",
@@ -646,7 +697,7 @@ function summaryItems(): unknown[] {
 describe("a rejected edited transcript", () => {
   it("asks for a retry after it could not undo the edit and says what stayed", async () => {
     const { ctx, store, listeners, agent, appended } = setup({ nodes: SUMMARY_EDITED_NODES })
-    await wireAgentEntry(ctx as never, Config({}), hostOf(store))
+    await wireAgentEntry(ctx as never, Config({}), hostOf(store), null)
     const notes = await adoptEdit(listeners, store, agent, summaryItems())
     expect(notes).toContain("[harness] loaded your edited transcript.json (4 -> 2 items).")
     const result = await requestErrorOf(listeners)(
@@ -673,7 +724,7 @@ describe("a rejected edited transcript", () => {
 
   it("leaves an error alone when no edit waits for acceptance", async () => {
     const { ctx, store, listeners, agent } = setup()
-    await wireAgentEntry(ctx as never, Config({}), hostOf(store))
+    await wireAgentEntry(ctx as never, Config({}), hostOf(store), null)
     let asked = false
     const result = await requestErrorOf(listeners)(
       {
@@ -692,7 +743,7 @@ describe("a rejected edited transcript", () => {
 
   it("leaves the error alone once a request of the session was accepted", async () => {
     const { ctx, store, listeners, agent } = setup({ nodes: SUMMARY_EDITED_NODES })
-    await wireAgentEntry(ctx as never, Config({}), hostOf(store))
+    await wireAgentEntry(ctx as never, Config({}), hostOf(store), null)
     await adoptEdit(listeners, store, agent, summaryItems())
     const stream = listeners.get("agent/assistant-stream")?.listener as unknown as (payload: {
       agent: unknown

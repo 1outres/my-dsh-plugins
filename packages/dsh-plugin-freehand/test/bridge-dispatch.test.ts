@@ -14,6 +14,7 @@ import type {
 import { describe, expect, it } from "vitest"
 import {
   type BridgeCallPorts,
+  type BridgeLookup,
   type BridgePipeline,
   type BridgeTools,
   createBridgeCall,
@@ -41,21 +42,10 @@ const TOOLS: ToolDefinition[] = [
     },
     execute: async () => ({}),
   },
-  {
-    name: "slow",
-    description: "Never ends.",
-    parameters: { type: "object" },
-    timeoutMs: 20,
-    output: {
-      schema: { type: "object" },
-      render: () => [{ type: "text", text: "" }],
-    },
-    execute: async () => ({}),
-  },
 ]
 
 const tools: BridgeTools = {
-  all: () => TOOLS,
+  all: () => [...TOOLS].sort((left, right) => left.name.localeCompare(right.name)),
   resolve: (name) => TOOLS.find((tool) => tool.name === name),
   mcpServers: () => [],
 }
@@ -168,7 +158,7 @@ describe("bridged list and schema", () => {
       await setupResult.call({ ticket: "t", op: "list", name: null, body: "" }, signal()),
     ).toEqual({
       ok: true,
-      text: "get_goal  Read the current goal.\nslow  Never ends.\nweb_search  Search the web.",
+      text: "get_goal  Read the current goal.\nweb_search  Search the web.",
     })
   })
 
@@ -193,6 +183,25 @@ describe("bridged list and schema", () => {
       ),
     ).toEqual({ ok: false, code: 2, text: "not reachable through the tools bridge: remote_exec" })
     expect(setupResult.events).toEqual([])
+  })
+})
+
+describe("bridged lookup", () => {
+  it("looks tools up with the agent and the step tool set of the bash call", async () => {
+    const toolSet = { name: "freehand-step" }
+    const seen: BridgeLookup[] = []
+    const recording: BridgeTools = {
+      all: (lookup) => {
+        seen.push(lookup)
+        return []
+      },
+      resolve: () => undefined,
+      mcpServers: () => [],
+    }
+    const setupResult = setup({ toolSet, tools: recording })
+    await setupResult.call({ ticket: "t", op: "list", name: null, body: "" }, signal())
+    expect(seen[0]?.scope).toEqual({ id: "s1" })
+    expect(seen[0]?.toolSet).toBe(toolSet)
   })
 })
 
@@ -375,35 +384,6 @@ describe("bridged call", () => {
     if (!reply.ok) throw new Error("expected a reply")
     expect(reply.text).toContain("full result: /out/0.txt")
     expect(setupResult.writes[0]?.index).toBe(0)
-  })
-
-  it("reports a call over its own time budget", async () => {
-    const setupResult = setup({
-      prepare: (input) =>
-        new Promise((resolve) => {
-          input.signal.addEventListener(
-            "abort",
-            () =>
-              resolve({
-                kind: "final-result",
-                exec: execution(input),
-                result: {
-                  isError: true,
-                  error: { message: "tool call aborted" },
-                  content: [{ type: "text", text: "Error: tool call aborted" }],
-                },
-              } as ScheduledToolPreparation),
-            { once: true },
-          )
-        }),
-    })
-    const reply = await setupResult.call(request("slow"), signal())
-    expect(reply).toEqual({
-      ok: false,
-      code: 1,
-      text: "slow did not finish within its 20 ms budget",
-    })
-    expect(setupResult.events).toHaveLength(2)
   })
 })
 

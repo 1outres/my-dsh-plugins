@@ -220,6 +220,8 @@ export type BashStatus =
   | { kind: "timed-out"; timeoutSeconds: number; cwd: string }
   | { kind: "not-run" }
 
+export const BASH_TOOL_NAME = "bash"
+
 export const BASH_META_KIND = "freehand-bash"
 
 export const BASH_META_VERSION = 1
@@ -251,6 +253,12 @@ export interface PromptInput {
   interactive: boolean
   progressUpdates: boolean
   workingDirectory: string
+  creator: boolean
+}
+
+export interface HarnessFacts {
+  checkout: string | null
+  webGuiUrl: string | null
 }
 
 export type SandboxMode = "read-only" | "workspace-write" | "danger-full-access"
@@ -290,6 +298,7 @@ export interface ContextBlockInput {
   projectInstructions: InstructionFile[]
   skills: SkillEntry[]
   bridgeNote: string | null
+  harness: HarnessFacts | null
   maxChars: number
 }
 

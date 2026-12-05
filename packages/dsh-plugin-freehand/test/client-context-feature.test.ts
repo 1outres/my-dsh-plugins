@@ -114,6 +114,7 @@ describe("header button", () => {
       )
     expect(render("freehand")).toContain('aria-label="Show the model&#x27;s context"')
     expect(render("freehand")).toContain("<button")
+    expect(render("freehand-creator")).toContain("<button")
     expect(render("default")).toBe("")
     expect(render(undefined)).toBe("")
   })

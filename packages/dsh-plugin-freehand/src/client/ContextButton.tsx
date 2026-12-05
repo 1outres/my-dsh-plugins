@@ -1,4 +1,4 @@
-import { PRESET_ID } from "../preset"
+import { CREATOR_PRESET_ID, PRESET_ID } from "../preset"
 import { Icon } from "./Icon"
 import type { Translate } from "./types"
 
@@ -9,7 +9,8 @@ export interface ContextButtonProps {
 }
 
 export function ContextButton({ useProjection, t, open }: ContextButtonProps) {
-  if (useProjection("agentPreset") !== PRESET_ID) return null
+  const preset = useProjection("agentPreset")
+  if (preset !== PRESET_ID && preset !== CREATOR_PRESET_ID) return null
   const label = t("context.button")
   return (
     <button

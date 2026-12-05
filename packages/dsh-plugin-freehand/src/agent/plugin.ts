@@ -29,6 +29,8 @@ import { BridgeProvider } from "./bridge-provider"
 import { runCommand } from "./command"
 import { gatherContextBlock } from "./context-block"
 import { editBatch } from "./edit-batch"
+import { FreehandExecutor } from "./executor"
+import { type CreatorVariant, harnessFactsOf } from "./harness"
 import type { HostPorts } from "./host"
 import { imageSupport, importImage } from "./images"
 import { statusLine, usageProjection } from "./meter"
@@ -80,6 +82,7 @@ interface Wiring {
   readonly ctx: Context
   readonly config: FreehandConfig
   readonly host: HostPorts
+  readonly creator: CreatorVariant | null
   readonly usage: ProjectionHandle<UsageState>
   readonly progress: ProjectionHandle<ProgressState> | null
   readonly replies: ProjectionHandle<ReplyState>
@@ -102,6 +105,7 @@ export async function wireAgentEntry(
   ctx: Context,
   config: FreehandConfig,
   host: HostPorts,
+  creator: CreatorVariant | null,
 ): Promise<void> {
   const usage = await ctx.sessionProjections.register(usageProjection)
   const progress = config.progressUpdates
@@ -109,9 +113,9 @@ export async function wireAgentEntry(
     : null
   const replies = await ctx.sessionProjections.register(repliesProjection)
   const scope = scopeOf(ctx)
-  const reachable = bridgeTools(ctx.tools, scope, config.bridge.deny)
+  const reachable = bridgeTools(ctx.tools, config.bridge.deny)
   const pipeline = new ToolExecutionPipeline(ctx, {
-    get: (name) => reachable.resolve(name),
+    get: (name, called, toolSet) => reachable.resolve(name, { scope: called, toolSet }),
   })
   const failures = new FailureNotices()
   const bridge = config.bridge.enabled
@@ -129,6 +133,7 @@ export async function wireAgentEntry(
     ctx,
     config,
     host,
+    creator,
     usage,
     progress,
     replies,
@@ -142,8 +147,9 @@ export async function wireAgentEntry(
     transcriptPath: (agent) => pathsOf(wiring, agent.session).transcript,
     workingDirectory: (agent) => ctx.workingDirectory.get(agent.session),
     progressUpdates: config.progressUpdates,
+    creator: creator !== null,
   })
-  ctx.tools.restrict({ allow: [] })
+  ctx.tools.setExecutor(new FreehandExecutor(ctx))
   const tool = createBashTool({
     defaultTimeoutSeconds: config.bashTimeoutSeconds,
     maxChars: config.toolOutputMaxChars,
@@ -514,6 +520,7 @@ async function contextMessage(wiring: Wiring, agent: Agent, signal: AbortSignal)
           modelInvocable: skill.invocation.modelInvocable,
         })),
       environment: host.environment,
+      harness: () => (wiring.creator === null ? null : harnessFactsOf(wiring.creator)),
       bridgeNote: () => {
         if (wiring.bridge === null) return null
         const started = wiring.bridge.current()

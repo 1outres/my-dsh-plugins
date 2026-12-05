@@ -136,6 +136,19 @@ export const Config = z.object({
   ),
 })
 
+export const AgentConfig = z.object({
+  creator: z
+    .boolean()
+    .default(false)
+    .description("Run the Creator variant: the harness purpose and the harness facts."),
+  freehand: Config.default(Config({})).description("The freehand settings of the preset."),
+})
+
+export interface AgentOptions {
+  readonly creator: boolean
+  readonly freehand: FreehandConfig
+}
+
 export interface FreehandConfig {
   readonly bashTimeoutSeconds: number
   readonly toolOutputMaxChars: number
