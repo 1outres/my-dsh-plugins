@@ -10,6 +10,49 @@ export interface ImagePorts {
 
 export type ImageImport = { ok: true; image: ImageBlock } | { ok: false; reason: string }
 
+export type ImageSupport = { ok: true } | { ok: false; reason: string }
+
+export class ImageSupportLookupError extends Error {}
+
+export interface ModelRouteRef {
+  readonly provider: string
+  readonly model: string
+}
+
+export interface ModelModalities {
+  readonly inputModalities?: readonly string[]
+}
+
+export async function imageSupport(
+  route: ModelRouteRef | undefined,
+  lookup: (route: ModelRouteRef) => Promise<ModelModalities>,
+): Promise<ImageSupport> {
+  if (route === undefined) {
+    return { ok: false, reason: "the session has no model yet, so a new image cannot be added" }
+  }
+  const name = `${route.provider}/${route.model}`
+  let info: ModelModalities
+  try {
+    info = await lookup(route)
+  } catch (error) {
+    throw new ImageSupportLookupError(
+      `the image input of ${name} could not be checked: ${(error as Error).message}`,
+      { cause: error },
+    )
+  }
+  if (info.inputModalities === undefined) {
+    return {
+      ok: false,
+      reason: `the model ${name} does not say which inputs it takes, so a new image cannot be added`,
+    }
+  }
+  if (info.inputModalities.includes("image")) return { ok: true }
+  return {
+    ok: false,
+    reason: `the model ${name} does not take image input, so a new image cannot be added`,
+  }
+}
+
 export async function importImage(ports: ImagePorts, path: string): Promise<ImageImport> {
   let data: Uint8Array
   try {

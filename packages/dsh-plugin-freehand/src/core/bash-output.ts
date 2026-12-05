@@ -1,4 +1,4 @@
-import type { BashArgumentsResult, BashOutcome, BashResultInput } from "./types"
+import type { BashArgumentsResult, BashOutcome, ShownOutputInput } from "./types"
 
 export const MIN_TIMEOUT_SECONDS = 1
 export const MAX_TIMEOUT_SECONDS = 86400
@@ -37,10 +37,9 @@ export function outcomeMarker(outcome: BashOutcome): string {
   }
 }
 
-export function formatBashResult(input: BashResultInput): string {
+export function shownOutput(input: ShownOutputInput): string {
   const shown = truncateMiddle(input.output, input.maxChars, input.fullOutputPath)
-  const body = shown.trim() === "" ? "" : `${shown.replace(/\n+$/, "")}\n`
-  return body + outcomeMarker(input.outcome)
+  return shown.trim() === "" ? "" : shown.replace(/\n+$/, "")
 }
 
 export function validateBashArguments(

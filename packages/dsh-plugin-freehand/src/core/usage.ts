@@ -1,6 +1,6 @@
 import type { TokenUsage } from "@deepseek-ai/dsh-llm"
-import { priceKey } from "./meter"
-import type { RouteTokens, UsageEvent, UsageState } from "./types"
+import { contextBand, priceKey } from "./prices"
+import type { RouteTokens, RouteUsage, UsageEvent, UsageState } from "./types"
 
 export function emptyUsage(): UsageState {
   return { modelCalls: 0, lastContextTokens: 0, lastRoute: null, startedAt: null, byRoute: {} }
@@ -16,12 +16,16 @@ export function foldUsage(state: UsageState, event: UsageEvent): UsageState {
         return { ...state, modelCalls: state.modelCalls + 1, lastRoute: route }
       }
       const key = priceKey(route.provider, route.model)
+      const context = contextTokens(event.usage)
       return {
         ...state,
         modelCalls: state.modelCalls + 1,
-        lastContextTokens: contextTokens(event.usage),
+        lastContextTokens: context,
         lastRoute: route,
-        byRoute: { ...state.byRoute, [key]: addTokens(state.byRoute[key], event.usage) },
+        byRoute: {
+          ...state.byRoute,
+          [key]: addCall(state.byRoute[key], route, String(contextBand(context)), event.usage),
+        },
       }
     }
   }
@@ -29,6 +33,16 @@ export function foldUsage(state: UsageState, event: UsageEvent): UsageState {
 
 function contextTokens(usage: TokenUsage): number {
   return usage.inputTokens + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)
+}
+
+function addCall(
+  current: RouteUsage | undefined,
+  route: { provider: string; model: string },
+  band: string,
+  usage: TokenUsage,
+): RouteUsage {
+  const bands = current?.bands ?? {}
+  return { ...route, bands: { ...bands, [band]: addTokens(bands[band], usage) } }
 }
 
 function addTokens(tokens: RouteTokens | undefined, usage: TokenUsage): RouteTokens {

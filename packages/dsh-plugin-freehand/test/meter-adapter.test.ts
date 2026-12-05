@@ -47,10 +47,11 @@ describe("usage projection", () => {
       startedAt: 1000,
       byRoute: {
         "deepseek/deepseek-chat": {
-          inputTokens: 10,
-          cacheReadTokens: 5,
-          cacheWriteTokens: 0,
-          outputTokens: 2,
+          provider: "deepseek",
+          model: "deepseek-chat",
+          bands: {
+            "0": { inputTokens: 10, cacheReadTokens: 5, cacheWriteTokens: 0, outputTokens: 2 },
+          },
         },
       },
     })
@@ -77,29 +78,24 @@ describe("status line", () => {
       event(0, "turn/start", { turn: 1 }),
       assistantEvent(1, { inputTokens: 1000, outputTokens: 20, cacheReadTokens: 3000 }),
     ])
-    const windows: string[] = []
-    const line = await statusLine({
+    const line = statusLine({
       usage: () => state,
       prices: {
         "deepseek/deepseek-chat": { input: 1, cacheRead: 0.1, cacheWrite: 1, output: 2 },
       },
-      contextWindow: async (route) => {
-        windows.push(`${route.provider}/${route.model}`)
-        return 128000
-      },
+      contextWindow: () => 128000,
       now: () => 1000 + 90_000,
     })
-    expect(windows).toEqual(["deepseek/deepseek-chat"])
     expect(line).toBe(
       "[harness] turn 1 | context 4,000 / 128,000 tokens | total in 4,000 (cached 3,000) out 20 | $0.00 | 1.5 min elapsed",
     )
   })
 
   it("leaves out the window before any model call", async () => {
-    const line = await statusLine({
+    const line = statusLine({
       usage: () => emptyUsage(),
       prices: {},
-      contextWindow: async () => {
+      contextWindow: () => {
         throw new Error("no call")
       },
       now: () => 5,

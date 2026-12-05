@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
 import {
   exceedsLimit,
-  formatBashResult,
   joinLongOutput,
+  shownOutput,
   truncateMiddle,
   validateBashArguments,
 } from "../src/core/bash-output"
@@ -43,60 +43,21 @@ describe("output limits", () => {
   })
 })
 
-describe("bash result", () => {
-  it("ends the output with the exit code and the duration", () => {
-    expect(
-      formatBashResult({
-        output: "hello\n\n",
-        outcome: { kind: "exited", exitCode: 0, durationMs: 1234 },
-        maxChars: 40000,
-        fullOutputPath: null,
-      }),
-    ).toBe("hello\n[exit 0, 1.2s]")
+describe("shown output", () => {
+  it("drops the trailing newlines", () => {
+    expect(shownOutput({ output: "hello\n\n", maxChars: 40000, fullOutputPath: null })).toBe(
+      "hello",
+    )
   })
 
-  it("shows only the marker when the output is blank", () => {
-    expect(
-      formatBashResult({
-        output: " \n",
-        outcome: { kind: "exited", exitCode: 2, durationMs: 40 },
-        maxChars: 40000,
-        fullOutputPath: null,
-      }),
-    ).toBe("[exit 2, 0.0s]")
-  })
-
-  it("shows a negative exit code for a command stopped by a signal", () => {
-    expect(
-      formatBashResult({
-        output: "",
-        outcome: { kind: "exited", exitCode: -15, durationMs: 2000 },
-        maxChars: 40000,
-        fullOutputPath: null,
-      }),
-    ).toBe("[exit -15, 2.0s]")
-  })
-
-  it("says when the command was killed by its timeout", () => {
-    expect(
-      formatBashResult({
-        output: "partial",
-        outcome: { kind: "timed-out", timeoutSeconds: 5 },
-        maxChars: 40000,
-        fullOutputPath: null,
-      }),
-    ).toBe("partial\n[killed after 5s timeout]")
+  it("is empty when the output is blank", () => {
+    expect(shownOutput({ output: " \n", maxChars: 40000, fullOutputPath: null })).toBe("")
   })
 
   it("truncates long output in the middle", () => {
-    expect(
-      formatBashResult({
-        output: "abcdefghij",
-        outcome: { kind: "exited", exitCode: 0, durationMs: 100 },
-        maxChars: 4,
-        fullOutputPath: "/out/a.txt",
-      }),
-    ).toBe("ab\n…[6 chars truncated; full output: /out/a.txt]…\nij\n[exit 0, 0.1s]")
+    expect(shownOutput({ output: "abcdefghij", maxChars: 4, fullOutputPath: "/out/a.txt" })).toBe(
+      "ab\n…[6 chars truncated; full output: /out/a.txt]…\nij",
+    )
   })
 })
 

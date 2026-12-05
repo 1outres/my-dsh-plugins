@@ -1,30 +1,61 @@
-import { contextBlock, instructionDirectories, PROJECT_FILE_NAMES } from "../core/prompt"
-import type { EnvironmentFacts, InstructionFile } from "../core/types"
+import {
+  contextBlock,
+  instructionDirectories,
+  PROJECT_FILE_NAMES,
+  withoutRepeatedText,
+} from "../core/prompt"
+import type {
+  EnvironmentFacts,
+  InstructionFile,
+  SandboxMode,
+  SkillEntry,
+  SkillListing,
+} from "../core/types"
 
 export interface ContextPorts {
-  readonly userInstructionsPath: string
+  readonly userInstructionPaths: readonly string[]
   fileText(path: string): Promise<string | null>
   exists(path: string): Promise<boolean>
+  isFile(path: string): Promise<boolean>
+  skills(): Promise<SkillListing[]>
   environment(cwd: string, gitRoot: string | null): EnvironmentFacts
+  bridgeNote(): string | null
 }
 
 export async function gatherContextBlock(
   ports: ContextPorts,
   cwd: string,
+  sandbox: SandboxMode,
   maxChars: number,
 ): Promise<string> {
   const gitRoot = await findGitRoot(ports, cwd)
   const projectInstructions: InstructionFile[] = []
   for (const directory of instructionDirectories(cwd, gitRoot)) {
-    const file = await firstFile(ports, directory)
-    if (file !== null) projectInstructions.push(file)
+    const paths = PROJECT_FILE_NAMES.map((name) => joinPath(directory, name))
+    projectInstructions.push(...withoutRepeatedText(await instructionFiles(ports, paths)))
   }
   return contextBlock({
     environment: ports.environment(cwd, gitRoot),
-    userInstructions: await instructionFile(ports, ports.userInstructionsPath),
+    sandbox,
+    userInstructions: withoutRepeatedText(
+      await instructionFiles(ports, ports.userInstructionPaths),
+    ),
     projectInstructions,
+    skills: await skillEntries(ports),
+    bridgeNote: ports.bridgeNote(),
     maxChars,
   })
+}
+
+async function skillEntries(ports: ContextPorts): Promise<SkillEntry[]> {
+  const entries: SkillEntry[] = []
+  for (const skill of await ports.skills()) {
+    if (!skill.modelInvocable || skill.path === undefined || !(await ports.isFile(skill.path))) {
+      continue
+    }
+    entries.push({ name: skill.name, description: skill.description, path: skill.path })
+  }
+  return entries
 }
 
 async function findGitRoot(ports: ContextPorts, cwd: string): Promise<string | null> {
@@ -34,17 +65,16 @@ async function findGitRoot(ports: ContextPorts, cwd: string): Promise<string | n
   return null
 }
 
-async function firstFile(ports: ContextPorts, directory: string): Promise<InstructionFile | null> {
-  for (const name of PROJECT_FILE_NAMES) {
-    const file = await instructionFile(ports, joinPath(directory, name))
-    if (file !== null) return file
+async function instructionFiles(
+  ports: ContextPorts,
+  paths: readonly string[],
+): Promise<InstructionFile[]> {
+  const files: InstructionFile[] = []
+  for (const path of paths) {
+    const text = await ports.fileText(path)
+    if (text !== null) files.push({ path, text })
   }
-  return null
-}
-
-async function instructionFile(ports: ContextPorts, path: string): Promise<InstructionFile | null> {
-  const text = await ports.fileText(path)
-  return text === null ? null : { path, text }
+  return files
 }
 
 function joinPath(directory: string, name: string): string {

@@ -44,7 +44,7 @@ export function writtenBlock(block: ContentBlock): WrittenBlock {
 }
 
 export function writtenItem(node: SurfaceNode): TranscriptItem | null {
-  const id = String(node.seq)
+  const id = node.seq
   switch (node.kind) {
     case "system":
       return null
@@ -82,16 +82,24 @@ export function parseTranscript(text: string): TranscriptParseResult {
   }
   const items = documentItems(data)
   if (items === null) return { ok: false, reason: DOCUMENT_SHAPE }
-  try {
-    return { ok: true, items: items.map((item, index) => parseItem(item, index + 1)) }
-  } catch (error) {
-    if (error instanceof TranscriptFormatError) return { ok: false, reason: error.message }
-    throw error
-  }
+  const problems: string[] = []
+  const parsed: EditedItem[] = []
+  items.forEach((item, index) => {
+    try {
+      parsed.push(parseItem(item, index + 1))
+    } catch (error) {
+      if (!(error instanceof TranscriptFormatError)) throw error
+      problems.push(error.message)
+    }
+  })
+  return problems.length > 0
+    ? { ok: false, reason: problems.join("; ") }
+    : { ok: true, items: parsed }
 }
 
-export function editLoadedNote(counts: ItemCounts): string {
-  return `[harness] loaded your edited transcript.json (${counts.before} -> ${counts.after} items).`
+export function editLoadedNote(counts: ItemCounts, tail: number): string {
+  const kept = tail === 0 ? "" : `; the ${tail} items of the current turn were appended after them`
+  return `[harness] loaded your edited transcript.json (${counts.before} -> ${counts.after} items${kept}).`
 }
 
 export function editRejectedNote(reason: string): string {
@@ -124,9 +132,9 @@ function stringFields(record: Record<string, unknown>, keys: readonly string[]):
 
 function parseItem(item: Record<string, unknown>, position: number): EditedItem {
   const where = `item ${position}`
-  const id = item.id
-  if (id !== undefined && (typeof id !== "string" || !/^\d+$/.test(id))) {
-    throw new TranscriptFormatError(`${where}: id must be a string of digits`)
+  const id = item.id === undefined ? null : idOf(item.id)
+  if (id === undefined) {
+    throw new TranscriptFormatError(`${where}: id must be a whole number`)
   }
   const role = ROLES.find((known) => known === item.role)
   if (role === undefined) {
@@ -145,10 +153,15 @@ function parseItem(item: Record<string, unknown>, position: number): EditedItem 
   const content = item.content.map((block, index) =>
     parseBlock(block, `${where}, block ${index + 1}`),
   )
-  const itemId = id ?? null
   return role === "tool"
-    ? { id: itemId, role, toolCallId: item.toolCallId as string, content }
-    : { id: itemId, role, content }
+    ? { id, role, toolCallId: item.toolCallId as string, content }
+    : { id, role, content }
+}
+
+function idOf(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return value
+  if (typeof value === "string" && /^\d+$/.test(value)) return Number(value)
+  return undefined
 }
 
 function parseBlock(block: unknown, where: string): EditedBlock {

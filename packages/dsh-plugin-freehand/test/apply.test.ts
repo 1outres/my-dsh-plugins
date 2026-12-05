@@ -22,6 +22,7 @@ function contextOf() {
       cleanups.push(async () => (await disposer)())
       return async () => {}
     },
+    get: () => undefined,
   }
   return { ctx, registered, cleanups, unregistered: () => unregistered }
 }
@@ -45,12 +46,45 @@ describe("freehand plugin entry", () => {
 })
 
 describe("freehand preset", () => {
-  it("mounts the agent entry as its only plugin with the plugin config", () => {
+  it("mounts the agent entry with the plugin config", () => {
     const config = Config({ toolOutputMaxChars: 1000 })
     const definition = presetDefinition(config)
     expect(definition.id).toBe(PRESET_ID)
     expect(definition.name).toBe("Freehand")
-    expect(definition.plugins).toEqual([{ id: "agent", name: AGENT_ENTRY, config }])
+    expect(definition.plugins[0]).toEqual({ id: "agent", name: AGENT_ENTRY, config })
     expect(AGENT_ENTRY).toBe("@1outres/dsh-plugin-freehand/agent")
+  })
+
+  it("finds skills in the same places as the standard preset", () => {
+    expect(presetDefinition(Config({})).plugins).toContainEqual({
+      id: "skill-filesystem",
+      name: "@deepseek-ai/dsh-skill-filesystem",
+      config: {
+        customSkillDirs: [
+          {
+            __jsExpr:
+              "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')",
+          },
+        ],
+      },
+    })
+  })
+
+  it("offers a manual /compact with automatic compaction turned off", () => {
+    const definition = presetDefinition(Config({}))
+    expect(definition.plugins).toContainEqual({
+      id: "compaction",
+      name: "cordis:group",
+      group: true,
+      isolate: { compaction: true },
+      config: [
+        {
+          id: "compaction-basic",
+          name: "@deepseek-ai/dsh-compaction-basic",
+          config: { auto: false },
+        },
+        { id: "command-compact", name: "@deepseek-ai/dsh-command-compact" },
+      ],
+    })
   })
 })

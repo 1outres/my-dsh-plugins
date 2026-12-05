@@ -9,8 +9,36 @@ describe("config", () => {
       outputReadMaxBytes: 4000000,
       instructionMaxChars: 40000,
       prices: {},
-      droppedReminderSources: ["repeat-tool-reminder"],
+      droppedReminderSources: [
+        "repeat-tool-reminder",
+        "skill-catalog",
+        "tool-jobs",
+        "subagent-settled",
+      ],
+      bridge: {
+        enabled: true,
+        deny: ["bash", "pwsh", "run_code"],
+        maxRequestBytes: 1000000,
+        maxTextChars: 400000,
+        maxQueuePerCall: 8,
+        maxConnections: 16,
+        requestTimeoutMs: 30000,
+      },
     })
+  })
+
+  it("takes bridge settings, including a deny list", () => {
+    const config = Config({ bridge: { deny: ["remote_*"], maxTextChars: 2048 } })
+    expect(config.bridge).toEqual({
+      enabled: true,
+      deny: ["remote_*"],
+      maxRequestBytes: 1000000,
+      maxTextChars: 2048,
+      maxQueuePerCall: 8,
+      maxConnections: 16,
+      requestTimeoutMs: 30000,
+    })
+    expect(Config({ bridge: { enabled: false } }).bridge.enabled).toBe(false)
   })
 
   it("takes a price table keyed by provider and model", () => {

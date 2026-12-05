@@ -4,6 +4,7 @@ import type { UserMessage } from "@deepseek-ai/dsh-llm"
 export interface StepFilterDeps {
   readonly droppedSources: ReadonlySet<string>
   contextMessage(agent: Agent, signal: AbortSignal): Promise<UserMessage>
+  syncTranscript(agent: Agent, signal: AbortSignal): Promise<UserMessage[]>
 }
 
 export interface StepPayload {
@@ -23,8 +24,9 @@ export function createStepFilter(deps: StepFilterDeps): StepFilter {
     const messages = decision.messages.filter(
       (message) => !deps.droppedSources.has(message.source.kind),
     )
-    if (payload.agent.session.surface.nodes.length > 0) return { ...decision, messages }
-    const context = await deps.contextMessage(payload.agent, payload.signal)
-    return { ...decision, messages: [context, ...messages] }
+    const empty = payload.agent.session.surface.nodes.length === 0
+    const synced = await deps.syncTranscript(payload.agent, payload.signal)
+    const context = empty ? [await deps.contextMessage(payload.agent, payload.signal)] : []
+    return { ...decision, messages: [...context, ...synced, ...messages] }
   }
 }

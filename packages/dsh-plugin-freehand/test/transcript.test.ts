@@ -21,9 +21,9 @@ describe("transcript document", () => {
   it("writes every node but the system prompt as an item keyed by its seq", () => {
     expect(transcriptDocument(nodes)).toEqual({
       items: [
-        { id: "1", role: "developer", content: [{ type: "tool-addition", toolName: "bash" }] },
+        { id: 1, role: "developer", content: [{ type: "tool-addition", toolName: "bash" }] },
         {
-          id: "2",
+          id: 2,
           role: "user",
           content: [
             { type: "text", text: "Fix the build." },
@@ -32,7 +32,7 @@ describe("transcript document", () => {
           ],
         },
         {
-          id: "3",
+          id: 3,
           role: "assistant",
           content: [
             { type: "reasoning", text: "Look first." },
@@ -41,7 +41,7 @@ describe("transcript document", () => {
           ],
         },
         {
-          id: "4",
+          id: 4,
           role: "tool",
           toolCallId: "call_1",
           content: [{ type: "text", text: "README.md" }],
@@ -63,7 +63,7 @@ describe("transcript document", () => {
   it("renders the document as JSON with an indent of one space and a final newline", () => {
     const rendered = renderTranscript([user(7, text("hi"))])
     expect(rendered).toBe(
-      '{\n "items": [\n  {\n   "id": "7",\n   "role": "user",\n   "content": [\n    {\n     "type": "text",\n     "text": "hi"\n    }\n   ]\n  }\n ]\n}\n',
+      '{\n "items": [\n  {\n   "id": 7,\n   "role": "user",\n   "content": [\n    {\n     "type": "text",\n     "text": "hi"\n    }\n   ]\n  }\n ]\n}\n',
     )
   })
 
@@ -78,10 +78,10 @@ describe("parsing an edited transcript", () => {
     const result = parseTranscript(
       JSON.stringify({
         items: [
-          { id: "2", role: "user", content: [{ type: "text", text: "Fix it." }] },
+          { id: 2, role: "user", content: [{ type: "text", text: "Fix it." }] },
           { role: "user", content: [{ type: "image", path: "/tmp/a.png" }] },
           {
-            id: "4",
+            id: 4,
             role: "tool",
             toolCallId: "call_1",
             content: [{ type: "text", text: "short" }],
@@ -92,10 +92,10 @@ describe("parsing an edited transcript", () => {
     expect(result).toEqual({
       ok: true,
       items: [
-        { id: "2", role: "user", content: [{ type: "text", text: "Fix it." }] },
+        { id: 2, role: "user", content: [{ type: "text", text: "Fix it." }] },
         { id: null, role: "user", content: [{ type: "image", path: "/tmp/a.png" }] },
         {
-          id: "4",
+          id: 4,
           role: "tool",
           toolCallId: "call_1",
           content: [{ type: "text", text: "short" }],
@@ -110,8 +110,24 @@ describe("parsing an edited transcript", () => {
   })
 
   it("accepts a bare list of items like Freehand", () => {
-    const result = parseTranscript('[{"id": "1", "role": "user", "content": []}]')
-    expect(result).toEqual({ ok: true, items: [{ id: "1", role: "user", content: [] }] })
+    const result = parseTranscript('[{"id": 1, "role": "user", "content": []}]')
+    expect(result).toEqual({ ok: true, items: [{ id: 1, role: "user", content: [] }] })
+  })
+
+  it("accepts an id written as a string of digits", () => {
+    const result = parseTranscript('[{"id": "12", "role": "user", "content": []}]')
+    expect(result).toEqual({ ok: true, items: [{ id: 12, role: "user", content: [] }] })
+  })
+
+  it("reports every problem of every item in one message", () => {
+    const result = parseTranscript(
+      '[{"id": "x", "role": "user", "content": []}, {"role": "system", "content": []}]',
+    )
+    expect(result).toEqual({
+      ok: false,
+      reason:
+        "item 1: id must be a whole number; item 2: role must be user, assistant, tool or developer",
+    })
   })
 
   it.each([
@@ -119,8 +135,8 @@ describe("parsing an edited transcript", () => {
     ['{"items": 3}', 'expected {"items": [ {...}, ... ]}'],
     ["[1]", 'expected {"items": [ {...}, ... ]}'],
     ['{"items": [], "extra": 1}', 'expected {"items": [ {...}, ... ]}'],
-    ['[{"id": 2, "role": "user", "content": []}]', "item 1: id must be a string of digits"],
-    ['[{"id": "x", "role": "user", "content": []}]', "item 1: id must be a string of digits"],
+    ['[{"id": 2.5, "role": "user", "content": []}]', "item 1: id must be a whole number"],
+    ['[{"id": "x", "role": "user", "content": []}]', "item 1: id must be a whole number"],
     [
       '[{"role": "system", "content": []}]',
       "item 1: role must be user, assistant, tool or developer",
@@ -177,8 +193,14 @@ describe("parsing an edited transcript", () => {
 
 describe("notes", () => {
   it("tells the model its edit was loaded", () => {
-    expect(editLoadedNote({ before: 12, after: 7 })).toBe(
+    expect(editLoadedNote({ before: 12, after: 7 }, 0)).toBe(
       "[harness] loaded your edited transcript.json (12 -> 7 items).",
+    )
+  })
+
+  it("says how many items of the current turn were kept after the edit", () => {
+    expect(editLoadedNote({ before: 12, after: 1 }, 3)).toBe(
+      "[harness] loaded your edited transcript.json (12 -> 1 items; the 3 items of the current turn were appended after them).",
     )
   })
 

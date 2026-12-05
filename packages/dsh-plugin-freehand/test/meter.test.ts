@@ -5,9 +5,9 @@ import {
   formatStatusLine,
   groupDigits,
   meterTotals,
-  priceKey,
   statusLineInput,
 } from "../src/core/meter"
+import { priceKey } from "../src/core/prices"
 import type { PriceTable, UsageEvent } from "../src/core/types"
 import { emptyUsage, foldUsage } from "../src/core/usage"
 
@@ -87,10 +87,11 @@ describe("usage state", () => {
       startedAt: null,
       byRoute: {
         "deepseek/deepseek-chat": {
-          inputTokens: 120,
-          cacheReadTokens: 200,
-          cacheWriteTokens: 30,
-          outputTokens: 15,
+          provider: "deepseek",
+          model: "deepseek-chat",
+          bands: {
+            "0": { inputTokens: 120, cacheReadTokens: 200, cacheWriteTokens: 30, outputTokens: 15 },
+          },
         },
       },
     })
@@ -137,11 +138,30 @@ describe("usage totals", () => {
   })
 
   it("has no cost once a route has no price", () => {
-    let state = foldUsage(emptyUsage(), call({ inputTokens: 1, outputTokens: 1 }, "unknown"))
+    let state = foldUsage(emptyUsage(), call({ inputTokens: 1, outputTokens: 1 }, "mystery"))
     state = foldUsage(state, call({ inputTokens: 1, outputTokens: 1 }))
     const totals = meterTotals(state, prices)
     expect(totals.costUsd).toBeNull()
     expect(totals.modelCalls).toBe(2)
+  })
+})
+
+describe("built-in prices in the totals", () => {
+  it("prices a model from the built-in table when the config has no price", () => {
+    const state = foldUsage(
+      emptyUsage(),
+      call({ inputTokens: 1_000_000, outputTokens: 0 }, "deepseek-v4-pro"),
+    )
+    expect(meterTotals(state, {}).costUsd).toBeCloseTo(0.66, 10)
+  })
+
+  it("prices a call above the long context limit at the long price", () => {
+    let state = foldUsage(
+      emptyUsage(),
+      call({ inputTokens: 200_000, outputTokens: 0 }, "gemini-2.5-pro"),
+    )
+    state = foldUsage(state, call({ inputTokens: 300_000, outputTokens: 0 }, "gemini-2.5-pro"))
+    expect(meterTotals(state, {}).costUsd).toBeCloseTo(0.2 * 1.25 + 0.3 * 2.5, 10)
   })
 })
 

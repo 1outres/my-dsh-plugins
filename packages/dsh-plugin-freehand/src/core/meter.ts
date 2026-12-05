@@ -1,9 +1,11 @@
 import type { TokenUsage } from "@deepseek-ai/dsh-llm"
+import { bandPrice, type PriceRule, priceRule } from "./prices"
 import type {
   MeterTotals,
   ModelPrice,
   PriceTable,
   RouteTokens,
+  RouteUsage,
   StatusLineInput,
   UsageState,
 } from "./types"
@@ -14,10 +16,6 @@ export function groupDigits(value: number): string {
   return Math.trunc(value)
     .toString()
     .replace(/\B(?=(\d{3})+(?!\d))/g, ",")
-}
-
-export function priceKey(provider: string, model: string): string {
-  return `${provider}/${model}`
 }
 
 export function callCostUsd(usage: TokenUsage, price: ModelPrice): number {
@@ -31,9 +29,10 @@ export function callCostUsd(usage: TokenUsage, price: ModelPrice): number {
 }
 
 export function meterTotals(state: UsageState, prices: PriceTable): MeterTotals {
-  const routes = Object.entries(state.byRoute)
+  const routes = Object.values(state.byRoute)
+  const bands = routes.flatMap((route) => Object.values(route.bands))
   const sum = (field: keyof RouteTokens) =>
-    routes.reduce((total, [, tokens]) => total + tokens[field], 0)
+    bands.reduce((total, tokens) => total + tokens[field], 0)
   return {
     modelCalls: state.modelCalls,
     inputTokens: sum("inputTokens"),
@@ -41,11 +40,18 @@ export function meterTotals(state: UsageState, prices: PriceTable): MeterTotals 
     cacheWriteTokens: sum("cacheWriteTokens"),
     outputTokens: sum("outputTokens"),
     lastContextTokens: state.lastContextTokens,
-    costUsd: routes.reduce<number | null>((cost, [key, tokens]) => {
-      const price = prices[key]
-      return cost === null || price === undefined ? null : cost + callCostUsd(tokens, price)
+    costUsd: routes.reduce<number | null>((cost, route) => {
+      const rule = priceRule(route, prices)
+      return cost === null || rule === null ? null : cost + routeCostUsd(route, rule)
     }, 0),
   }
+}
+
+function routeCostUsd(route: RouteUsage, rule: PriceRule): number {
+  return Object.entries(route.bands).reduce(
+    (total, [band, tokens]) => total + callCostUsd(tokens, bandPrice(rule, Number(band))),
+    0,
+  )
 }
 
 export function statusLineInput(

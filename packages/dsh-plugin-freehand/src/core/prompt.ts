@@ -1,4 +1,11 @@
-import type { ContextBlockInput, EnvironmentFacts, InstructionFile, PromptInput } from "./types"
+import type {
+  ContextBlockInput,
+  EnvironmentFacts,
+  InstructionFile,
+  PromptInput,
+  SandboxMode,
+  SkillEntry,
+} from "./types"
 
 export const FREEHAND_PROMPT = [
   "You are a coding agent. You run inside a minimal framework: one loop that sends this conversation to you, executes the tools you call, and appends their results. Nothing else is decided for you. How you approach the task, how you use your context, and so on are all yours to manage. We do not restrict how you complete the task; your goal is to complete it as efficiently and accurately as possible, giving it your best effort.",
@@ -15,29 +22,59 @@ export const IMAGE_PART =
   'a user item with the block {"type": "image", "path": "/absolute/file.png"}'
 
 export const TRANSCRIPT_RULES =
-  'The file holds {"items": [...]}; each item has an "id", a "role" and "content" blocks. You can change the content of user and tool items and remove items. A removed item needs a kept user item next to it or one new user item (with no "id") in its place, and new user items can also go at the end. Keep every other item as it is and in its order, and remove a tool call only together with its result. If an edit breaks these rules, the framework says why and keeps the previous transcript.'
+  'The file holds {"items": [...]}; each item has an "id", a "role" and "content" blocks. An "id" is a label of the item, not its position and not an order. While a command runs, the file does not hold the current turn; its items are kept after your edited items. You can change the content of user and tool items and remove items. A removed item needs a kept user item next to it or one new user item (with no "id") in its place, and new user items can also go at the end. Keep every other item as it is and in its order, and remove a tool call only together with its result. If an edit breaks these rules, the framework lists every problem and keeps the previous transcript.'
 
 export const INTERACTIVE_NOTE =
   "\nThis is an interactive session with a person. A reply without a tool call ends your turn and is shown to them; their next message continues the session.\n"
 
-export const PROJECT_FILE_NAMES = ["AGENTS.md", "CLAUDE.md"] as const
+export const PROJECT_FILE_NAMES = [
+  "AGENTS.md",
+  "CLAUDE.md",
+  "AGENTS.local.md",
+  "CLAUDE.local.md",
+] as const
+
+export function withoutRepeatedText(files: readonly InstructionFile[]): InstructionFile[] {
+  const seen = new Set<string>()
+  return files.filter((file) => {
+    const text = file.text.trim()
+    if (seen.has(text)) return false
+    seen.add(text)
+    return true
+  })
+}
 
 export function renderPrompt(input: PromptInput): string {
   const prompt = FREEHAND_PROMPT.replaceAll(
     "{transcript_path}",
     () => input.transcriptPath,
   ).replaceAll("{image_part}", () => IMAGE_PART)
-  return `${prompt}\n${TRANSCRIPT_RULES}\n${input.interactive ? INTERACTIVE_NOTE : ""}`
+  const workingDirectory = `Working directory: ${input.workingDirectory}\n`
+  return `${prompt}\n${TRANSCRIPT_RULES}\n\n${workingDirectory}${input.interactive ? INTERACTIVE_NOTE : ""}`
+}
+
+const SANDBOX_DESCRIPTIONS: Readonly<Record<SandboxMode, string>> = {
+  "read-only": "read-only (commands cannot write files, so transcript.json cannot be edited)",
+  "workspace-write":
+    "workspace-write (commands can write in the workspace and in the folder of transcript.json)",
+  "danger-full-access": "danger-full-access (commands run without a sandbox)",
+}
+
+export function sandboxDescription(mode: SandboxMode): string {
+  return SANDBOX_DESCRIPTIONS[mode]
 }
 
 export function contextBlock(input: ContextBlockInput): string {
-  const parts = [`<environment>\n${environmentLines(input.environment)}\n</environment>`]
-  if (input.userInstructions !== null) {
-    parts.push(instructionPart(input.userInstructions, "user_instructions", input.maxChars))
+  const environment = `${environmentLines(input.environment)}\nsandbox: ${sandboxDescription(input.sandbox)}`
+  const parts = [`<environment>\n${environment}\n</environment>`]
+  for (const file of input.userInstructions) {
+    parts.push(instructionPart(file, "user_instructions", input.maxChars))
   }
   for (const file of input.projectInstructions) {
     parts.push(instructionPart(file, "project_instructions", input.maxChars))
   }
+  if (input.skills.length > 0) parts.push(skillsPart(input.skills))
+  if (input.bridgeNote !== null) parts.push(input.bridgeNote)
   return `<context>\n${parts.join("\n")}\n</context>\n\n`
 }
 
@@ -60,6 +97,21 @@ function environmentLines(facts: EnvironmentFacts): string {
   ]
   if (facts.gitRoot !== null) lines.push(`git repository: ${facts.gitRoot}`)
   return lines.join("\n")
+}
+
+export const SKILLS_INTRO =
+  "Instructions the person keeps for particular kinds of task, one file each. Read a file when your task matches its description."
+
+const SKILL_DESCRIPTION_MAX_CHARS = 500
+
+function skillsPart(skills: readonly SkillEntry[]): string {
+  const rows = skills.map((skill) => {
+    const description = Array.from(skill.description.split(/\s+/).filter(Boolean).join(" "))
+      .slice(0, SKILL_DESCRIPTION_MAX_CHARS)
+      .join("")
+    return `- ${skill.name}: ${description} (${skill.path})`
+  })
+  return `<skills>\n${SKILLS_INTRO}\n${rows.join("\n")}\n</skills>`
 }
 
 function instructionPart(file: InstructionFile, tag: string, maxChars: number): string {

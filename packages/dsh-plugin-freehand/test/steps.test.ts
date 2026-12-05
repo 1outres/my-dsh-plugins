@@ -2,6 +2,7 @@ import type { PreStepDecision } from "@deepseek-ai/dsh-agent"
 import type { UserMessage } from "@deepseek-ai/dsh-llm"
 import { describe, expect, it } from "vitest"
 import { createStepFilter } from "../src/agent/steps"
+import { Config } from "../src/config"
 
 function message(kind: string, value = kind): UserMessage {
   return {
@@ -14,9 +15,14 @@ function message(kind: string, value = kind): UserMessage {
 
 const CONTEXT = message("freehand-context", "context block")
 
-function setup(surface: number[]) {
+function setup(surface: number[], synced: UserMessage[] = []) {
   const asked: unknown[] = []
+  const syncs: unknown[] = []
   const filter = createStepFilter({
+    syncTranscript: async (agent, signal) => {
+      syncs.push([agent, signal])
+      return synced
+    },
     droppedSources: new Set(["repeat-tool-reminder"]),
     contextMessage: async (agent, signal) => {
       asked.push([agent, signal])
@@ -26,7 +32,7 @@ function setup(surface: number[]) {
   const agent = { session: { surface: { nodes: surface } } }
   const signal = new AbortController().signal
   const payload = { agent, signal } as never
-  return { filter, asked, payload, agent, signal }
+  return { filter, asked, syncs, payload, agent, signal }
 }
 
 describe("step filter", () => {
@@ -42,6 +48,44 @@ describe("step filter", () => {
     expect(decision).toEqual({ kind: "enter", messages: [message("user"), message("goal")] })
   })
 
+  it("drops every default host notice of the preset", async () => {
+    const filter = createStepFilter({
+      syncTranscript: async () => [],
+      droppedSources: new Set(Config({}).droppedReminderSources),
+      contextMessage: async () => CONTEXT,
+    })
+    const signal = new AbortController().signal
+    const decision = await filter(
+      { agent: { session: { surface: { nodes: [0] } } }, signal } as never,
+      async () => ({
+        kind: "enter",
+        messages: [
+          message("user"),
+          message("repeat-tool-reminder"),
+          message("skill-catalog"),
+          message("tool-jobs"),
+          message("subagent-settled"),
+          message("skill-invocation"),
+          message("agent-message"),
+          message("goal"),
+          message("tool-goal"),
+          message("ptc-mode"),
+        ],
+      }),
+    )
+    expect(decision).toEqual({
+      kind: "enter",
+      messages: [
+        message("user"),
+        message("skill-invocation"),
+        message("agent-message"),
+        message("goal"),
+        message("tool-goal"),
+        message("ptc-mode"),
+      ],
+    })
+  })
+
   it("keeps the other fields of the decision", async () => {
     const { filter, payload } = setup([0])
     const decision = await filter(
@@ -55,10 +99,28 @@ describe("step filter", () => {
     expect(decision).toEqual({ kind: "enter", messages: [], startsRequestSeries: true })
   })
 
-  it("passes a rejection through", async () => {
-    const { filter, payload, asked } = setup([])
+  it("passes a rejection through and syncs nothing", async () => {
+    const { filter, payload, asked, syncs } = setup([])
     expect(await filter(payload, async () => ({ kind: "reject" }))).toEqual({ kind: "reject" })
     expect(asked).toEqual([])
+    expect(syncs).toEqual([])
+  })
+
+  it("syncs transcript.json and puts its messages before the step's messages", async () => {
+    const note = message(
+      "freehand-edit",
+      "[harness] loaded your edited transcript.json (3 -> 1 items).",
+    )
+    const { filter, payload, syncs, agent, signal } = setup([0, 1], [note])
+    const decision = await filter(
+      payload,
+      async (): Promise<PreStepDecision> => ({
+        kind: "enter",
+        messages: [message("user", "next")],
+      }),
+    )
+    expect(decision).toEqual({ kind: "enter", messages: [note, message("user", "next")] })
+    expect(syncs).toEqual([[agent, signal]])
   })
 
   it("puts the context block before the first step's messages of an empty session", async () => {

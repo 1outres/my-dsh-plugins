@@ -23,7 +23,10 @@ function setup() {
     getSectionOrder: (name: string) => (name === "DEPLOYMENT_PERSONA_PREFIX" ? 0 : 999),
     getContextOrder: (name: string) => (name === "WORKING_DIRECTORY" ? 100 : 999),
   }
-  registerPrompt(systemPrompt as never, (agent) => `/h/freehand/${agent.id}/transcript.json`)
+  registerPrompt(systemPrompt as never, {
+    transcriptPath: (agent) => `/h/freehand/${agent.id}/transcript.json`,
+    workingDirectory: (agent) => `/work/${agent.id}`,
+  })
   return { sections, contexts, suppressed: () => suppressed }
 }
 
@@ -40,7 +43,11 @@ describe("prompt registration", () => {
     })
     const text = section.text as (context: object) => string
     expect(text({ agent: { id: "s9" } })).toBe(
-      renderPrompt({ transcriptPath: "/h/freehand/s9/transcript.json", interactive: true }),
+      renderPrompt({
+        transcriptPath: "/h/freehand/s9/transcript.json",
+        interactive: true,
+        workingDirectory: "/work/s9",
+      }),
     )
   })
 

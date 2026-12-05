@@ -5,6 +5,53 @@ import type { ModelPrice } from "./core/types"
 const price = (field: string) =>
   z.number().min(0).required().description(`USD per million ${field} tokens.`)
 
+export const BridgeConfig = z.object({
+  enabled: z
+    .boolean()
+    .default(true)
+    .description("Let bash reach other tools through the freehand-tools command."),
+  deny: z
+    .array(z.string())
+    .default(["bash", "pwsh", "run_code"])
+    .description(
+      "Tool name patterns the bridge never offers. A * stands for any part of the name. These tools cannot work through the bridge, so they are refused.",
+    ),
+  maxRequestBytes: z
+    .natural()
+    .min(1024)
+    .default(1000000)
+    .description("Larger arguments JSON is refused."),
+  maxTextChars: z
+    .natural()
+    .min(1024)
+    .default(400000)
+    .description("A longer result is saved to a file and its path is printed."),
+  maxQueuePerCall: z
+    .natural()
+    .default(8)
+    .description("Bridged calls that may wait behind the running one in the same bash command."),
+  maxConnections: z
+    .natural()
+    .min(1)
+    .default(16)
+    .description("Loopback connections the bridge keeps open at once. More are refused."),
+  requestTimeoutMs: z
+    .natural()
+    .min(1000)
+    .default(30000)
+    .description("Milliseconds a connection may stay idle before a request is complete."),
+})
+
+export interface BridgeOptions {
+  readonly enabled: boolean
+  readonly deny: readonly string[]
+  readonly maxRequestBytes: number
+  readonly maxTextChars: number
+  readonly maxQueuePerCall: number
+  readonly maxConnections: number
+  readonly requestTimeoutMs: number
+}
+
 export const Config = z.object({
   bashTimeoutSeconds: z
     .natural()
@@ -37,11 +84,16 @@ export const Config = z.object({
       }),
     )
     .default({})
-    .description("Prices keyed by provider/model. A call of a model with no price hides the cost."),
+    .description(
+      "Prices keyed by provider/model. They win over the built-in table. A call of a model with no price hides the cost.",
+    ),
   droppedReminderSources: z
     .array(z.string())
-    .default(["repeat-tool-reminder"])
+    .default(["repeat-tool-reminder", "skill-catalog", "tool-jobs", "subagent-settled"])
     .description("Source kinds of host reminders that freehand agents do not receive."),
+  bridge: BridgeConfig.default(BridgeConfig({})).description(
+    "The freehand-tools command that reaches the other tools from bash.",
+  ),
 })
 
 export interface FreehandConfig {
@@ -51,4 +103,5 @@ export interface FreehandConfig {
   readonly instructionMaxChars: number
   readonly prices: Readonly<Record<string, ModelPrice>>
   readonly droppedReminderSources: readonly string[]
+  readonly bridge: BridgeOptions
 }

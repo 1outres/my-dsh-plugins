@@ -25,11 +25,18 @@ export interface CommandRequest {
   readonly stdoutMaxBytes: number
   readonly dshEnv: DshEnvironment
   readonly sandboxPolicy: ShellExecRequest["sandboxPolicy"]
+  readonly env?: Record<string, string>
 }
 
 export type CommandRun =
-  | { kind: "finished"; exitCode: number; durationMs: number; stdout: CollectedOutput }
-  | { kind: "timed-out"; timeoutSeconds: number; stdout: CollectedOutput }
+  | {
+      kind: "finished"
+      exitCode: number
+      durationMs: number
+      workdir: string
+      stdout: CollectedOutput
+    }
+  | { kind: "timed-out"; timeoutSeconds: number; workdir: string; stdout: CollectedOutput }
   | { kind: "aborted" }
 
 type StopCause = "timeout" | "call-aborted"
@@ -59,6 +66,7 @@ export async function runCommand(
       stdoutMaxBytes: request.stdoutMaxBytes,
       dshEnv: request.dshEnv,
       sandboxPolicy: request.sandboxPolicy,
+      ...(request.env === undefined ? {} : { env: request.env }),
     })
     result = await (await ports.shell.execute(spec)).result()
   } finally {
@@ -67,12 +75,18 @@ export async function runCommand(
   }
   if (cause === "call-aborted") return { kind: "aborted" }
   if (cause === "timeout") {
-    return { kind: "timed-out", timeoutSeconds: request.timeoutSeconds, stdout: result.stdout }
+    return {
+      kind: "timed-out",
+      timeoutSeconds: request.timeoutSeconds,
+      workdir: request.workdir,
+      stdout: result.stdout,
+    }
   }
   return {
     kind: "finished",
     exitCode: exitCodeOf(ports, result),
     durationMs: ports.clock.now() - startedAt,
+    workdir: request.workdir,
     stdout: result.stdout,
   }
 }

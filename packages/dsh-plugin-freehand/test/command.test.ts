@@ -97,6 +97,7 @@ describe("command runner", () => {
       kind: "finished",
       exitCode: 0,
       durationMs: 1500,
+      workdir: "/work",
       stdout: { text: "hi\n", truncated: false },
     })
     expect(timers.map((timer) => [timer.ms, timer.cancelled])).toEqual([[30000, true]])
@@ -127,6 +128,7 @@ describe("command runner", () => {
     expect(await pending).toEqual({
       kind: "timed-out",
       timeoutSeconds: 30,
+      workdir: "/work",
       stdout: { text: "part", truncated: false },
     })
   })

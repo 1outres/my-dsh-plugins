@@ -72,16 +72,16 @@ export type WrittenBlock =
 export type EditedBlock = WrittenBlock | ImagePathItemBlock
 
 export type TranscriptItem<Block = WrittenBlock> =
-  | { id: string; role: "user" | "assistant" | "developer"; content: Block[] }
-  | { id: string; role: "tool"; toolCallId: string; content: Block[] }
+  | { id: number; role: "user" | "assistant" | "developer"; content: Block[] }
+  | { id: number; role: "tool"; toolCallId: string; content: Block[] }
 
 export interface TranscriptDocument {
   items: TranscriptItem[]
 }
 
 export type EditedItem =
-  | { id: string | null; role: "user" | "assistant" | "developer"; content: EditedBlock[] }
-  | { id: string | null; role: "tool"; toolCallId: string; content: EditedBlock[] }
+  | { id: number | null; role: "user" | "assistant" | "developer"; content: EditedBlock[] }
+  | { id: number | null; role: "tool"; toolCallId: string; content: EditedBlock[] }
 
 export type TranscriptParseResult =
   | { ok: true; items: EditedItem[] }
@@ -168,12 +168,18 @@ export interface RouteTokens {
   outputTokens: number
 }
 
+export interface RouteUsage {
+  provider: string
+  model: string
+  bands: Record<string, RouteTokens>
+}
+
 export interface UsageState {
   modelCalls: number
   lastContextTokens: number
   lastRoute: ModelRoute | null
   startedAt: number | null
-  byRoute: Record<string, RouteTokens>
+  byRoute: Record<string, RouteUsage>
 }
 
 export type UsageEvent =
@@ -205,9 +211,24 @@ export type BashOutcome =
   | { kind: "exited"; exitCode: number; durationMs: number }
   | { kind: "timed-out"; timeoutSeconds: number }
 
-export interface BashResultInput {
+export type BashStatus =
+  | { kind: "exited"; exitCode: number; durationMs: number; cwd: string }
+  | { kind: "timed-out"; timeoutSeconds: number; cwd: string }
+  | { kind: "not-run" }
+
+export const BASH_META_KIND = "freehand-bash"
+
+export const BASH_META_VERSION = 1
+
+export type BashMeta = {
+  kind: typeof BASH_META_KIND
+  version: typeof BASH_META_VERSION
+  status: BashStatus
+  notes: string[]
+}
+
+export interface ShownOutputInput {
   output: string
-  outcome: BashOutcome
   maxChars: number
   fullOutputPath: string | null
 }
@@ -224,7 +245,10 @@ export type BashArgumentsResult =
 export interface PromptInput {
   transcriptPath: string
   interactive: boolean
+  workingDirectory: string
 }
+
+export type SandboxMode = "read-only" | "workspace-write" | "danger-full-access"
 
 export interface EnvironmentFacts {
   cwd: string
@@ -241,17 +265,39 @@ export interface InstructionFile {
   text: string
 }
 
+export interface SkillListing {
+  name: string
+  description: string
+  path: string | undefined
+  modelInvocable: boolean
+}
+
+export interface SkillEntry {
+  name: string
+  description: string
+  path: string
+}
+
 export interface ContextBlockInput {
   environment: EnvironmentFacts
-  userInstructions: InstructionFile | null
+  sandbox: SandboxMode
+  userInstructions: InstructionFile[]
   projectInstructions: InstructionFile[]
+  skills: SkillEntry[]
+  bridgeNote: string | null
   maxChars: number
 }
 
 export type ImageMediaType = "image/png" | "image/jpeg" | "image/gif" | "image/webp"
 
+export interface WrittenState {
+  readonly sha256: string
+  readonly seqs: readonly number[]
+}
+
 export interface SessionPaths {
   directory: string
   transcript: string
+  state: string
   output(callId: string): string
 }

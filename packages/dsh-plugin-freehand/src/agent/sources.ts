@@ -12,3 +12,5 @@ export const EDIT_SOURCE = "freehand-edit"
 export const CONTEXT_SOURCE = "freehand-context"
 
 export const APPENDED_SUMMARY = "Added from the edited transcript.json"
+
+export const NOTE_SUMMARY = "Note about transcript.json"

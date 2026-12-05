@@ -56,29 +56,49 @@ interface Attachments {
   files: ReadonlyMap<string, FileBlock>
 }
 
+class Problems {
+  readonly list: string[] = []
+
+  attempt<T>(work: () => T): T | null {
+    try {
+      return work()
+    } catch (error) {
+      if (!(error instanceof EditRejection)) throw error
+      this.list.push(error.message)
+      return null
+    }
+  }
+
+  get any(): boolean {
+    return this.list.length > 0
+  }
+
+  rejection(): EditPlanResult {
+    return { ok: false, reason: this.list.join("; ") }
+  }
+}
+
 export function planEdit(
   nodes: readonly SurfaceNode[],
   edited: readonly EditedItem[],
 ): EditPlanResult {
-  try {
-    return { ok: true, plan: buildPlan(nodes, edited) }
-  } catch (error) {
-    if (error instanceof EditRejection) return { ok: false, reason: error.message }
-    throw error
-  }
-}
-
-function buildPlan(nodes: readonly SurfaceNode[], edited: readonly EditedItem[]): EditPlan {
+  const problems = new Problems()
   const entries = visibleEntries(nodes)
-  const layout = matchItems(entries, edited)
+  const layout = matchItems(entries, edited, problems)
+  if (problems.any) return problems.rejection()
   const attachments = collectAttachments(nodes)
-  for (const gap of layout.gaps) gap.added.forEach(checkNewItem)
-  layout.kept.forEach(checkKeptItem)
-  for (const gap of layout.gaps) gap.removed.forEach(checkRemovable)
-  const ranges = userRanges(layout)
+  for (const gap of layout.gaps) {
+    for (const added of gap.added) problems.attempt(() => checkNewItem(added))
+  }
+  for (const kept of layout.kept) problems.attempt(() => checkKeptItem(kept))
+  for (const gap of layout.gaps) {
+    for (const entry of gap.removed) problems.attempt(() => checkRemovable(entry))
+  }
   const replacements: { order: number; operation: EditOperation }[] = []
-  for (const range of ranges) {
-    const shadowed = checkRange(nodes, entries, range)
+  for (const range of userRanges(layout, problems)) {
+    const shadowed = problems.attempt(() => checkRange(nodes, entries, range))
+    const content = problems.attempt(() => userContent(range.item, range.label, attachments))
+    if (shadowed === null || content === null) continue
     replacements.push({
       order: range.start,
       operation: {
@@ -86,7 +106,7 @@ function buildPlan(nodes: readonly SurfaceNode[], edited: readonly EditedItem[])
         startSeq: shadowed[0]?.seq as number,
         endSeq: shadowed.at(-1)?.seq as number,
         shadowedSeqs: shadowed.map((node) => node.seq),
-        content: userContent(range.item, range.label, attachments),
+        content,
       },
     })
   }
@@ -94,24 +114,25 @@ function buildPlan(nodes: readonly SurfaceNode[], edited: readonly EditedItem[])
     if (kept.edited.role !== "tool" || sameJson(kept.edited.content, kept.entry.item.content)) {
       continue
     }
+    const content = problems.attempt(() => toolContent(kept.edited, labelOf(kept), attachments))
+    if (content === null) continue
     replacements.push({
       order: kept.entry.index,
-      operation: {
-        kind: "replace-tool-result",
-        seq: kept.entry.node.seq,
-        content: toolContent(kept.edited, labelOf(kept), attachments),
-      },
+      operation: { kind: "replace-tool-result", seq: kept.entry.node.seq, content },
     })
   }
+  const appends: EditOperation[] = []
+  for (const added of appendedItems(layout)) {
+    const content = problems.attempt(() => userContent(added.item, labelOf(added), attachments))
+    if (content !== null) appends.push({ kind: "append-user", content })
+  }
+  if (problems.any) return problems.rejection()
   replacements.sort((left, right) => left.order - right.order)
-  const appends: EditOperation[] = appendedItems(layout).map((added) => ({
-    kind: "append-user",
-    content: userContent(added.item, labelOf(added), attachments),
-  }))
-  return {
+  const plan: EditPlan = {
     operations: [...replacements.map((replacement) => replacement.operation), ...appends],
     counts: { before: entries.length, after: edited.length },
   }
+  return { ok: true, plan }
 }
 
 function visibleEntries(nodes: readonly SurfaceNode[]): Entry[] {
@@ -123,9 +144,13 @@ function visibleEntries(nodes: readonly SurfaceNode[]): Entry[] {
   return entries
 }
 
-function matchItems(entries: readonly Entry[], edited: readonly EditedItem[]): Layout {
+function matchItems(
+  entries: readonly Entry[],
+  edited: readonly EditedItem[],
+  problems: Problems,
+): Layout {
   const byId = new Map(entries.map((entry) => [entry.item.id, entry]))
-  const seen = new Set<string>()
+  const seen = new Set<number>()
   const kept: Kept[] = []
   const gaps: Gap[] = []
   let added: Added[] = []
@@ -137,17 +162,21 @@ function matchItems(entries: readonly Entry[], edited: readonly EditedItem[]): L
     }
     const entry = byId.get(item.id)
     if (entry === undefined) {
-      throw new EditRejection(`item ${item.id} is not in the transcript; a new item has no id`)
+      problems.list.push(`item ${item.id} is not in the transcript; a new item has no id`)
+      return
     }
-    if (seen.has(item.id)) throw new EditRejection(`item ${item.id} appears more than once`)
+    if (seen.has(item.id)) {
+      problems.list.push(`item ${item.id} appears more than once`)
+      return
+    }
     seen.add(item.id)
     if (entry.index < next) {
-      throw new EditRejection(
-        `item ${item.id} is out of order; keep the items in their original order`,
-      )
+      problems.list.push(`item ${item.id} is out of order; keep the items in their original order`)
+      return
     }
     if (entry.item.role !== item.role) {
-      throw new EditRejection(`item ${item.id} must keep its role ${entry.item.role}`)
+      problems.list.push(`item ${item.id} must keep its role ${entry.item.role}`)
+      return
     }
     const current: Kept = { entry, edited: item }
     gaps.push({
@@ -201,14 +230,14 @@ function checkRemovable(entry: Entry): void {
   }
 }
 
-function userRanges(layout: Layout): UserRange[] {
+function userRanges(layout: Layout, problems: Problems): UserRange[] {
   const absorbed = new Map<Kept, Entry[]>()
   const ranges: UserRange[] = []
   for (const gap of layout.gaps) {
     if (gap.removed.length === 0) {
       const first = gap.added[0]
       if (first !== undefined && !gap.last) {
-        throw new EditRejection(
+        problems.list.push(
           `${labelOf(first)} is between kept items; a new item can only take the place of removed items or go at the end`,
         )
       }
@@ -216,9 +245,10 @@ function userRanges(layout: Layout): UserRange[] {
     }
     if (gap.added.length > 1) {
       const positions = joinWords(gap.added.map((added) => String(added.position)))
-      throw new EditRejection(
+      problems.list.push(
         `the new items at positions ${positions} take the place of ${runLabel(gap.removed)}; use one new item there`,
       )
+      continue
     }
     const replacement = gap.added[0]
     if (replacement !== undefined) {
@@ -231,7 +261,10 @@ function userRanges(layout: Layout): UserRange[] {
       continue
     }
     const anchor = [gap.before, gap.after].find((kept) => kept?.entry.item.role === "user")
-    if (anchor === undefined || anchor === null) throw new EditRejection(unplacedRun(gap.removed))
+    if (anchor === undefined || anchor === null) {
+      problems.list.push(unplacedRun(gap.removed))
+      continue
+    }
     absorbed.set(anchor, [...(absorbed.get(anchor) ?? []), ...gap.removed])
   }
   for (const kept of layout.kept) {
@@ -280,7 +313,9 @@ function checkRange(
     if (results.has(id)) continue
     const result = resultSeq(nodes, id)
     if (result === null) {
-      throw new EditRejection(`item ${seq} holds the tool call ${id} that is running now; keep it`)
+      throw new EditRejection(
+        `item ${seq} holds the tool call ${id}, which has no result in the file; keep it`,
+      )
     }
     throw new EditRejection(splitPair(id, seq, result))
   }

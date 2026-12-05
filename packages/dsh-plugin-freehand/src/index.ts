@@ -10,5 +10,6 @@ export const inject = ["agentPresets"]
 export { Config }
 
 export function apply(ctx: Context, config: FreehandConfig): void {
-  ctx.effect(() => ctx.agentPresets.register(presetDefinition(config)), "freehand.preset")
+  const options = { profileContext: ctx.get("profileContext") !== undefined }
+  ctx.effect(() => ctx.agentPresets.register(presetDefinition(config, options)), "freehand.preset")
 }

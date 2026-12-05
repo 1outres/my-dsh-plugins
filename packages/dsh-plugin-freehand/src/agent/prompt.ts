@@ -3,16 +3,19 @@ import { PERSONA_PREFIX_SECTION, type SystemPrompt } from "@deepseek-ai/dsh-syst
 import { renderPrompt } from "../core/prompt"
 
 export const WORKING_DIRECTORY_CONTEXT = "working-directory:current"
+export const SUBAGENT_IDENTITY_CONTEXT = "subagent:identity"
 
 export type PromptRegistry = Pick<
   SystemPrompt,
   "section" | "context" | "suppressRuntimeContext" | "getSectionOrder" | "getContextOrder"
 >
 
-export function registerPrompt(
-  systemPrompt: PromptRegistry,
-  transcriptPath: (agent: Agent) => string,
-): void {
+export interface PromptFacts {
+  transcriptPath(agent: Agent): string
+  workingDirectory(agent: Agent): string
+}
+
+export function registerPrompt(systemPrompt: PromptRegistry, facts: PromptFacts): void {
   systemPrompt.section({
     name: PERSONA_PREFIX_SECTION,
     order: systemPrompt.getSectionOrder("DEPLOYMENT_PERSONA_PREFIX"),
@@ -22,13 +25,25 @@ export function registerPrompt(
       if (context.agent === undefined) {
         throw new Error("freehand: the system prompt is assembled only for an agent")
       }
-      return renderPrompt({ transcriptPath: transcriptPath(context.agent), interactive: true })
+      return renderPrompt({
+        transcriptPath: facts.transcriptPath(context.agent),
+        interactive: true,
+        workingDirectory: facts.workingDirectory(context.agent),
+      })
     },
   })
   systemPrompt.suppressRuntimeContext()
   systemPrompt.context({
     name: WORKING_DIRECTORY_CONTEXT,
     order: systemPrompt.getContextOrder("WORKING_DIRECTORY"),
+    text: "",
+  })
+}
+
+export function shadowAgentContexts(systemPrompt: PromptRegistry): () => void {
+  return systemPrompt.context({
+    name: SUBAGENT_IDENTITY_CONTEXT,
+    order: systemPrompt.getContextOrder("SUBAGENT_DELEGATION"),
     text: "",
   })
 }
