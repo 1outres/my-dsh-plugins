@@ -152,8 +152,8 @@ package; the root flake ships it:
 nix run github:1outres/my-dsh-plugins#dsh-serial-agent -- pubkey
 ```
 
-The flake also exports `nixosModules.dsh-serial-agent` and
-`darwinModules.dsh-serial-agent`. See [`serial-agent/README.md`](serial-agent/README.md).
+The flake also exports `nixosModules.dsh-serial-agent`,
+`darwinModules.dsh-serial-agent`, and `homeModules.dsh-serial-agent`. See [`serial-agent/README.md`](serial-agent/README.md).
 
 ## Releasing
 
