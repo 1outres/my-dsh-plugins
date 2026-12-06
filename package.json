@@ -14,6 +14,7 @@
     "format": "biome check --write .",
     "test": "vitest run",
     "new-plugin": "node scripts/new-plugin.mjs",
+    "link-profile": "node scripts/link-profile.mjs",
     "release": "pnpm build && pnpm -r publish --access public"
   },
   "devDependencies": {
