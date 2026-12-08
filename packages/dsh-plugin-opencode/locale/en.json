@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "OpenCode models",
+    "description": "Use the OpenCode Go and Zen models of your opencode account in DeepSeek Harness. Sign in once with the opencode CLI; the plugin reads that login."
+  }
+}

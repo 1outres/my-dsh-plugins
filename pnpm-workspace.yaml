@@ -22,3 +22,6 @@ onlyBuiltDependencies:
 
 allowBuilds:
   esbuild: true
+  # Transitive SDK dependencies of @earendil-works/pi-ai; their install scripts are not needed.
+  "@google/genai": false
+  protobufjs: false
