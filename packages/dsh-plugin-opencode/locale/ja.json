@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "OpenCode のモデル",
+    "description": "opencode アカウントの OpenCode Go と Zen のモデルを DeepSeek Harness で使えるようにします。opencode CLI で一度ログインしておけば、そのログインを使います。"
+  }
+}
