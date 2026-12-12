@@ -12,7 +12,9 @@ import type {
   NativeStreamEvent,
   PluginSettings,
   PreparedRequest,
+  Timers,
 } from "../../src/contract"
+import { systemTimers } from "../../src/native/timers"
 import type { RateLimitSnapshot } from "../../src/usage/contract"
 import { type FakeRelayControl, type FakeRelayState, fakeRelayControl } from "./fake-relay"
 import { type LocalSubprocess, localSubprocess } from "./local-subprocess"
@@ -75,6 +77,8 @@ export interface HarnessOptions {
   env?: Env
   /** Name `settings().command` differently, for a missing CLI. */
   command?: string
+  /** The timers the plugin waits on. The default is the real ones. */
+  timers?: Timers
 }
 
 export interface NativeHarness {
@@ -131,6 +135,7 @@ export function nativeHarness(options: HarnessOptions = {}): NativeHarness {
       createRelay: relay.create,
       settings: () => harness.settings,
       processEnv: () => ambient,
+      timers: options.timers ?? systemTimers,
       inertMcpPath: "/fixture/inert-mcp.js",
       nodePath: process.execPath,
       recordRateLimit: (snapshot) => rateLimits.push(snapshot),
