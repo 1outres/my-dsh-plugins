@@ -1,14 +1,14 @@
-# @1outres/dsh-plugin-restart
+# @loutres/dsh-plugin-restart
 
 Lets a Creator session restart the DeepSeek Harness process and resumes that
 session when the process is back. The agent gets one tool, `restart_harness`.
 
 ```sh
-dsh plugin add @1outres/dsh-plugin-restart
+dsh plugin add @loutres/dsh-plugin-restart
 ```
 
 Or install it with every plugin in the repository through the
-[`@1outres/dsh-plugins`](../dsh-plugins) bundle. Enable one or the other: both
+[`@loutres/dsh-plugins`](../dsh-plugins) bundle. Enable one or the other: both
 insert the same `restart` row.
 
 ## What it does
@@ -32,7 +32,7 @@ The tool is offered only when both are true:
 
 `cordis` is the shipped Creator preset, `creator-ptc` is this repository's copy
 of it, and `freehand-creator` is the Creator variant of the Freehand preset
-(see [`@1outres/dsh-plugin-freehand`](../dsh-plugin-freehand)).
+(see [`@loutres/dsh-plugin-freehand`](../dsh-plugin-freehand)).
 
 A `freehand-creator` session reaches its tools through the freehand tools
 bridge. The bridge reads the step conditions of the tools it offers, so

@@ -228,7 +228,7 @@ describe("workspace-picker client half", () => {
 
     expect(harness.locales).toEqual([CONFIG_NAMESPACE])
     expect(styleTags).toHaveLength(1)
-    expect(styleTags[0]?.dataset.plugin).toBe("@1outres/dsh-plugin-workspace-picker")
+    expect(styleTags[0]?.dataset.plugin).toBe("@loutres/dsh-plugin-workspace-picker")
     expect(styleTags[0]?.textContent).toContain(".dsh-wp-menu")
     expect(harness.formListeners.size).toBe(1)
 

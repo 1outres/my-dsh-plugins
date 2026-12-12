@@ -7,7 +7,7 @@ import type { ClientContext } from "./types"
 /** Cordis services required by the browser half. */
 export const inject = ["slots", "locale", "sessions", "uiWorkspace", "workspaces"]
 
-const PLUGIN_ID = "@1outres/dsh-plugin-edit-message"
+const PLUGIN_ID = "@loutres/dsh-plugin-edit-message"
 
 /** Locale namespace for this plugin's own copy. */
 export const NAMESPACE = "edit-message"

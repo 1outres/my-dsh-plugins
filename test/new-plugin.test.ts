@@ -62,11 +62,11 @@ describe("createPlugin", () => {
     await createPlugin(root, "my-thing")
     const bundleDir = join(root, "packages", BUNDLE_DIRECTORY)
 
-    expect(readManifest(bundleDir).dependencies?.["@1outres/dsh-plugin-my-thing"]).toBe(
+    expect(readManifest(bundleDir).dependencies?.["@loutres/dsh-plugin-my-thing"]).toBe(
       "workspace:*",
     )
     expect(readFileSync(join(bundleDir, "cordis.patch.yml"), "utf8")).toContain(
-      '    - id: my-thing\n      name: "@1outres/dsh-plugin-my-thing"\n',
+      '    - id: my-thing\n      name: "@loutres/dsh-plugin-my-thing"\n',
     )
   })
 
@@ -79,7 +79,7 @@ describe("createPlugin", () => {
         "# Rows",
         "- insert:",
         "    - id: first",
-        '      name: "@1outres/dsh-plugin-first"',
+        '      name: "@loutres/dsh-plugin-first"',
         "",
         "# Override",
         "- id: web",
@@ -97,9 +97,9 @@ describe("createPlugin", () => {
         "# Rows",
         "- insert:",
         "    - id: first",
-        '      name: "@1outres/dsh-plugin-first"',
+        '      name: "@loutres/dsh-plugin-first"',
         "    - id: my-thing",
-        '      name: "@1outres/dsh-plugin-my-thing"',
+        '      name: "@loutres/dsh-plugin-my-thing"',
         "",
         "# Override",
         "- id: web",

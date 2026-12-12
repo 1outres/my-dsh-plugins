@@ -129,7 +129,7 @@ describe("edit-message client half", () => {
 
     expect(harness.locales).toEqual([NAMESPACE])
     expect(styleTags).toHaveLength(1)
-    expect(styleTags[0]?.dataset.plugin).toBe("@1outres/dsh-plugin-edit-message")
+    expect(styleTags[0]?.dataset.plugin).toBe("@loutres/dsh-plugin-edit-message")
     expect(styleTags[0]?.textContent).toContain(".dsh-em-action")
 
     harness.dispose()

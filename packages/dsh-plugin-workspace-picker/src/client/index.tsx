@@ -9,7 +9,7 @@ import type { ClientContext, WorkspacePickerConfig } from "./types"
 
 export const inject = ["slots", "locale", "configForms", "workspaces", "uiWorkspace", "remote"]
 
-const PLUGIN_ID = "@1outres/dsh-plugin-workspace-picker"
+const PLUGIN_ID = "@loutres/dsh-plugin-workspace-picker"
 
 export const SEAT = "conversation.hero.workspace"
 

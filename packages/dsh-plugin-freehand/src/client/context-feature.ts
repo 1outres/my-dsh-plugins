@@ -8,7 +8,7 @@ import { EDIT_NODE_KIND, editRowDefinition } from "./edit-rows"
 import { NAMESPACE } from "./namespace"
 import type { Translate } from "./types"
 
-export const TAB_ID = "@1outres/dsh-plugin-freehand/context"
+export const TAB_ID = "@loutres/dsh-plugin-freehand/context"
 
 export const TAB_KIND = "freehand-context"
 

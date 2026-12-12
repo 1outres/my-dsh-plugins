@@ -1,4 +1,4 @@
-# @1outres/dsh-plugin-freehand
+# @loutres/dsh-plugin-freehand
 
 Runs DeepSeek Harness agents the way the
 [Freehand](https://github.com/microsoft/FreeHand) harness runs its model:
@@ -6,11 +6,11 @@ one tool, a short prompt, and a context that the model manages itself by
 editing a file.
 
 ```sh
-dsh plugin add @1outres/dsh-plugin-freehand
+dsh plugin add @loutres/dsh-plugin-freehand
 ```
 
 Or install it with every plugin in the repository through the
-[`@1outres/dsh-plugins`](../dsh-plugins) bundle. Enable one or the other: both
+[`@loutres/dsh-plugins`](../dsh-plugins) bundle. Enable one or the other: both
 insert the same `freehand` row. That row registers two presets, `freehand`
 and its Creator variant `freehand-creator` (see
 [The Freehand Creator preset](#the-freehand-creator-preset)).
@@ -373,7 +373,7 @@ plugin tools, and the person's own plugins are offered this way. Only
 A tool whose condition does not hold is not offered, and a call to it prints
 `not reachable through the tools bridge: <name>` and exits 2. The decisions
 are the tool plugins' own, so `restart_harness` of
-`@1outres/dsh-plugin-restart` works in a `freehand-creator` session and is
+`@loutres/dsh-plugin-restart` works in a `freehand-creator` session and is
 refused in a plain `freehand` session, the Web tools of
 `@deepseek-ai/dsh-tool-web` (`web_search` and `web_fetch`) are offered
 when that plugin can serve the model route of the step, and `advisor` is
@@ -580,7 +580,7 @@ parts, and the freehand bash card still works.
 
 Pick the `freehand` agent preset when you start a session. The `freehand` row
 registers the preset, and the preset mounts this plugin's agent part
-(`@1outres/dsh-plugin-freehand/agent`) as its first plugin. The same row also
+(`@loutres/dsh-plugin-freehand/agent`) as its first plugin. The same row also
 registers [the Creator variant](#the-freehand-creator-preset), which mounts the
 same agent part with one extra flag. The agent part:
 
@@ -819,7 +819,7 @@ Example:
 
 ```yaml
 - id: freehand
-  name: "@1outres/dsh-plugin-freehand"
+  name: "@loutres/dsh-plugin-freehand"
   config:
     bashTimeoutSeconds: 300
     prices:

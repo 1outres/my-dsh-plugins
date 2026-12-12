@@ -1,6 +1,6 @@
 import { CONTEXT_SERVICE, type ContextView } from "../core/context-view"
 
-const PACKAGE = "@1outres/dsh-plugin-freehand"
+const PACKAGE = "@loutres/dsh-plugin-freehand"
 
 const codec = {
   mode: "strict" as const,

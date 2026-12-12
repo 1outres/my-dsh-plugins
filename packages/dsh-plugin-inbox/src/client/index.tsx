@@ -30,7 +30,7 @@ export const inject = ["slots", "locale", "remote", "uiWorkspace", "sessions", "
 
 export const NAMESPACE = "inbox"
 
-const PLUGIN_ID = "@1outres/dsh-plugin-inbox"
+const PLUGIN_ID = "@loutres/dsh-plugin-inbox"
 const CLOCK_STEP_MS = 30_000
 const TOGGLE_ORDER = -100
 const BROWSER_PRIORITY = -1

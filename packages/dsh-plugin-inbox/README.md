@@ -1,4 +1,4 @@
-# @1outres/dsh-plugin-inbox
+# @loutres/dsh-plugin-inbox
 
 An inbox view for the DeepSeek Harness session list, modeled on the T3 Code
 sidebar. Every session sits in one flat list, split by what it needs from you:

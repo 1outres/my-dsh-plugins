@@ -5,7 +5,7 @@ export const PRESET_ID = "freehand"
 
 export const CREATOR_PRESET_ID = "freehand-creator"
 
-export const AGENT_ENTRY = "@1outres/dsh-plugin-freehand/agent"
+export const AGENT_ENTRY = "@loutres/dsh-plugin-freehand/agent"
 
 const PACKAGED_SKILLS_DIRECTORY =
   "process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')"

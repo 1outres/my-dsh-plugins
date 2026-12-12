@@ -1,6 +1,6 @@
 import { ACTIVITY_SERVICE } from "../shared/activity"
 
-export const PLUGIN_ID = "@1outres/dsh-plugin-notify"
+export const PLUGIN_ID = "@loutres/dsh-plugin-notify"
 
 const PUSH_SERVICE = "notifyPush"
 

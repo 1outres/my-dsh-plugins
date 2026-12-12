@@ -1,4 +1,4 @@
-# @1outres/dsh-plugin-remote
+# @loutres/dsh-plugin-remote
 
 Works on remote machines over SSH, and on network-device consoles through a
 small serial agent, without installing anything on an SSH host. The agent gets
@@ -15,7 +15,7 @@ Linux/NixOS) that has the console cable plugged in. It dials out to the Harness
 over WebSocket, so no inbound port is opened on the client PC.
 
 ```sh
-dsh plugin add @1outres/dsh-plugin-remote
+dsh plugin add @loutres/dsh-plugin-remote
 ```
 
 ## What it adds

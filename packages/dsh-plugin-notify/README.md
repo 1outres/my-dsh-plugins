@@ -1,4 +1,4 @@
-# @1outres/dsh-plugin-notify
+# @loutres/dsh-plugin-notify
 
 Show a notification when the DeepSeek Harness Web UI is in the background or
 closed and the Session needs you: a tool call is waiting for approval, the
@@ -13,15 +13,15 @@ The plugin has two delivery paths on one device:
 Install just this plugin:
 
 ```sh
-dsh plugin add @1outres/dsh-plugin-notify
+dsh plugin add @loutres/dsh-plugin-notify
 ```
 
 Or install it with every plugin in the repository through the
-[`@1outres/dsh-plugins`](../dsh-plugins) bundle. Enable one or the other: both
+[`@loutres/dsh-plugins`](../dsh-plugins) bundle. Enable one or the other: both
 insert the same `notify` row.
 
 Web Push also needs the PWA features of
-[`@1outres/dsh-plugin-mobile`](../dsh-plugin-mobile): its service worker
+[`@loutres/dsh-plugin-mobile`](../dsh-plugin-mobile): its service worker
 receives the push and shows the notification. Keep that plugin's
 **service worker** setting on.
 

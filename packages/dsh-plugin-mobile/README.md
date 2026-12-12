@@ -1,4 +1,4 @@
-# @1outres/dsh-plugin-mobile
+# @loutres/dsh-plugin-mobile
 
 Adds phone refinements to the DeepSeek Harness Web UI and turns it into an
 installable app. Harness `0.2.2` already turns the sidebar into a modal
@@ -14,11 +14,11 @@ channel that the notify plugin pushes through.
 Install just this plugin:
 
 ```sh
-dsh plugin add @1outres/dsh-plugin-mobile
+dsh plugin add @loutres/dsh-plugin-mobile
 ```
 
 Or install it with every plugin in the repository through the
-[`@1outres/dsh-plugins`](../dsh-plugins) bundle. Enable one or the other: both
+[`@loutres/dsh-plugins`](../dsh-plugins) bundle. Enable one or the other: both
 insert the same `mobile` row.
 
 ## On a phone
@@ -100,7 +100,7 @@ the rest of the installable-app behavior:
   the service worker this plugin registers. Here the service worker only shows
   the notification, opens the right window or URL on a click, and posts the
   click to the page. The notify plugin owns subscriptions and sending; see
-  [`@1outres/dsh-plugin-notify`](../dsh-plugin-notify).
+  [`@loutres/dsh-plugin-notify`](../dsh-plugin-notify).
 
 Installing the app needs HTTPS (or `localhost`) and a site root scope. The
 worker script is served at `/dsh-mobile-sw.js` and registered with scope

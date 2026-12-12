@@ -1,4 +1,4 @@
-# @1outres/dsh-plugin-workspace-picker
+# @loutres/dsh-plugin-workspace-picker
 
 Replace the workspace menu of the new session screen in the DeepSeek Harness
 Web UI with one that stays easy to use when you have many workspaces: it opens
@@ -8,11 +8,11 @@ the folder of every workspace, and adds a new folder when you type its path.
 Install just this plugin:
 
 ```sh
-dsh plugin add @1outres/dsh-plugin-workspace-picker
+dsh plugin add @loutres/dsh-plugin-workspace-picker
 ```
 
 Or install it with every plugin in the repository through the
-[`@1outres/dsh-plugins`](../dsh-plugins) bundle. Enable one or the other: both
+[`@loutres/dsh-plugins`](../dsh-plugins) bundle. Enable one or the other: both
 insert the same `workspace-picker` row.
 
 ## Using the picker
@@ -64,7 +64,7 @@ profile; the star buttons write them. To edit the list by hand, change the
 
 ```yaml
 - id: workspace-picker
-  name: "@1outres/dsh-plugin-workspace-picker"
+  name: "@loutres/dsh-plugin-workspace-picker"
   config:
     favorites:
       - /home/me/ghq/github.com/me/my-dsh-plugins
