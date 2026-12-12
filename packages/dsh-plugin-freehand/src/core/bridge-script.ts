@@ -36,6 +36,7 @@ case $op in
 		;;
 esac
 exec 3<>"/dev/tcp/$host/$port" || { printf 'freehand-tools: the harness is not reachable\\n' >&2; exit 1; }
+trap '' PIPE
 {
 	printf 'freehand-tools 1\\nticket: %s\\nop: %s\\n' "$ticket" "$op"
 	if [ "$op" = call ]; then
@@ -45,6 +46,7 @@ exec 3<>"/dev/tcp/$host/$port" || { printf 'freehand-tools: the harness is not r
 		printf '\\n'
 	fi
 } >&3
+trap - PIPE
 if ! read -r status rest <&3; then
 	printf 'freehand-tools: no answer from the harness\\n' >&2
 	exit 1

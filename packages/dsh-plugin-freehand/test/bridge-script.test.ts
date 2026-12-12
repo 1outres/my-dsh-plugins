@@ -5,15 +5,29 @@ import { join } from "node:path"
 import type { Readable, Writable } from "node:stream"
 import { afterEach, describe, expect, it } from "vitest"
 import { type BridgeServer, startBridgeServer } from "../src/agent/bridge-server"
-import type { BridgeReply, BridgeRequest } from "../src/core/bridge-protocol"
+import {
+  type BridgeReply,
+  type BridgeRequest,
+  readBridgeRequest,
+} from "../src/core/bridge-protocol"
 import { BRIDGE_SCRIPT } from "../src/core/bridge-script"
 
 const TICKET = "e".repeat(64)
+const RESET_BODY_FILLER_BYTES = 100_000
 
 interface RunResult {
   readonly code: number | null
+  readonly signal: NodeJS.Signals | null
   readonly stdout: string
   readonly stderr: string
+}
+
+function summary(result: RunResult): string {
+  return `exit code ${result.code} with signal ${result.signal}; stderr ${JSON.stringify(result.stderr)}`
+}
+
+function expectCode(result: RunResult, code: number): void {
+  expect(result.code, summary(result)).toBe(code)
 }
 
 function start(
@@ -45,29 +59,25 @@ function run(
       stderr += chunk
     })
     child.on("error", reject)
-    child.on("close", (code) => resolve({ code, stdout, stderr }))
+    child.on("close", (code, signal) => resolve({ code, signal, stdout, stderr }))
     if (stdin !== undefined) child.stdin?.end(stdin)
   })
 }
 
-async function closedAddress(): Promise<string> {
-  const { createServer, connect } = await import("node:net")
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    const server = createServer()
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
-    const port = (server.address() as unknown as { port: number }).port
-    await new Promise<void>((resolve) => server.close(() => resolve()))
-    const refused = await new Promise<boolean>((resolve) => {
-      const socket = connect(port, "127.0.0.1")
-      socket.once("connect", () => {
-        socket.destroy()
-        resolve(false)
-      })
-      socket.once("error", () => resolve(true))
-    })
-    if (refused) return `127.0.0.1:${port}`
+interface RefusedAddress {
+  readonly url: string
+  close(): Promise<void>
+}
+
+async function refusedAddress(): Promise<RefusedAddress> {
+  const { createServer } = await import("node:net")
+  const holder = createServer()
+  await new Promise<void>((resolve) => holder.listen(0, "127.0.0.1", resolve))
+  const port = (holder.address() as unknown as { port: number }).port
+  return {
+    url: `127.0.0.2:${port}`,
+    close: () => new Promise<void>((resolve) => holder.close(() => resolve())),
   }
-  throw new Error("no closed port is available")
 }
 
 describe("freehand-tools client", () => {
@@ -109,7 +119,12 @@ describe("freehand-tools client", () => {
     const script = await install()
     const host = await serve(() => ({ ok: true, text: "web_search  Search the web" }))
     const result = await run(script, ["list"], host.env)
-    expect(result).toEqual({ code: 0, stdout: "web_search  Search the web\n", stderr: "" })
+    expect(result).toEqual({
+      code: 0,
+      signal: null,
+      stdout: "web_search  Search the web\n",
+      stderr: "",
+    })
     expect(host.seen).toEqual([{ ticket: TICKET, op: "list", name: null, body: "" }])
   })
 
@@ -117,7 +132,7 @@ describe("freehand-tools client", () => {
     const script = await install()
     const host = await serve(() => ({ ok: true, text: "{}" }))
     const result = await run(script, ["schema", "web_search"], host.env)
-    expect(result.code).toBe(0)
+    expectCode(result, 0)
     expect(host.seen[0]).toMatchObject({ op: "schema", name: "web_search" })
   })
 
@@ -126,7 +141,7 @@ describe("freehand-tools client", () => {
     const host = await serve(() => ({ ok: true, text: "done" }))
     const body = '{"query":"hello"}'
     const result = await run(script, ["call", "web_search", body], host.env)
-    expect(result.code).toBe(0)
+    expectCode(result, 0)
     expect(result.stdout).toBe("done\n")
     expect(host.seen[0]).toEqual({ ticket: TICKET, op: "call", name: "web_search", body })
   })
@@ -144,7 +159,7 @@ describe("freehand-tools client", () => {
     const script = await install()
     const host = await serve(() => ({ ok: true, text: "ok" }))
     const result = await run(script, ["call", "get_goal"], host.env)
-    expect(result.code).toBe(0)
+    expectCode(result, 0)
     expect(host.seen[0]?.body).toBe("{}")
   })
 
@@ -152,23 +167,25 @@ describe("freehand-tools client", () => {
     const script = await install()
     const host = await serve(() => ({ ok: false, code: 2, text: "no such tool" }))
     const result = await run(script, ["list"], host.env)
-    expect(result).toEqual({ code: 2, stdout: "no such tool\n", stderr: "" })
+    expect(result).toEqual({ code: 2, signal: null, stdout: "no such tool\n", stderr: "" })
   })
 
   it("says the bridge is not open without its environment", async () => {
     const script = await install()
     const result = await run(script, ["list"], {})
-    expect(result.code).toBe(1)
+    expectCode(result, 1)
     expect(result.stderr).toBe("freehand-tools: the tools bridge is not open for this command\n")
   })
 
   it("says the harness is not reachable where no server listens", async () => {
     const script = await install()
+    const address = await refusedAddress()
     const result = await run(script, ["list"], {
-      FREEHAND_TOOLS_URL: await closedAddress(),
+      FREEHAND_TOOLS_URL: address.url,
       FREEHAND_TOOLS_TICKET: TICKET,
     })
-    expect(result.code).toBe(1)
+    await address.close()
+    expectCode(result, 1)
     expect(result.stderr).toContain("the harness is not reachable")
   })
 
@@ -177,7 +194,7 @@ describe("freehand-tools client", () => {
     const host = await serve(() => ({ ok: true, text: "x" }))
     for (const args of [[], ["list", "extra"], ["schema"], ["call"], ["unknown"]]) {
       const result = await run(script, args, host.env)
-      expect(result.code).toBe(2)
+      expectCode(result, 2)
       expect(result.stderr).toMatch(/usage: freehand-tools/)
     }
     expect(host.seen).toEqual([])
@@ -186,7 +203,13 @@ describe("freehand-tools client", () => {
   it("says no answer came when the host closes without replying", async () => {
     const script = await install()
     const { createServer } = await import("node:net")
-    const mute = createServer((socket) => socket.destroy())
+    const mute = createServer((socket) => {
+      let buffer = Buffer.alloc(0)
+      socket.on("data", (chunk: Buffer) => {
+        buffer = Buffer.concat([buffer, chunk])
+        if (readBridgeRequest(buffer, { maxRequestBytes: 1000 }).kind === "request") socket.end()
+      })
+    })
     await new Promise<void>((resolve) => mute.listen(0, "127.0.0.1", resolve))
     const port = (mute.address() as unknown as { port: number }).port
     const result = await run(script, ["list"], {
@@ -194,7 +217,23 @@ describe("freehand-tools client", () => {
       FREEHAND_TOOLS_TICKET: TICKET,
     })
     await new Promise<void>((resolve) => mute.close(() => resolve()))
-    expect(result.code).toBe(1)
+    expectCode(result, 1)
+    expect(result.stderr).toContain("freehand-tools: no answer from the harness")
+  })
+
+  it("says no answer came when the host resets the connection during the request", async () => {
+    const script = await install()
+    const { createServer } = await import("node:net")
+    const reset = createServer((socket) => socket.once("data", () => socket.resetAndDestroy()))
+    await new Promise<void>((resolve) => reset.listen(0, "127.0.0.1", resolve))
+    const port = (reset.address() as unknown as { port: number }).port
+    const body = JSON.stringify({ query: "x".repeat(RESET_BODY_FILLER_BYTES) })
+    const result = await run(script, ["call", "web_search", body], {
+      FREEHAND_TOOLS_URL: `127.0.0.1:${port}`,
+      FREEHAND_TOOLS_TICKET: TICKET,
+    })
+    await new Promise<void>((resolve) => reset.close(() => resolve()))
+    expectCode(result, 1)
     expect(result.stderr).toContain("freehand-tools: no answer from the harness")
   })
 })
