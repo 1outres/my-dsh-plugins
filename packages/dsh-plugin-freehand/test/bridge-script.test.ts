@@ -1,7 +1,8 @@
-import { spawn } from "node:child_process"
+import { type ChildProcessByStdio, spawn } from "node:child_process"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import type { Readable, Writable } from "node:stream"
 import { afterEach, describe, expect, it } from "vitest"
 import { type BridgeServer, startBridgeServer } from "../src/agent/bridge-server"
 import type { BridgeReply, BridgeRequest } from "../src/core/bridge-protocol"
@@ -15,17 +16,26 @@ interface RunResult {
   readonly stderr: string
 }
 
+function start(
+  script: string,
+  args: string[],
+  env: Record<string, string>,
+  withInput: boolean,
+): ChildProcessByStdio<Writable | null, Readable, Readable> {
+  const options = { env: { PATH: process.env.PATH ?? "", ...env } }
+  return withInput
+    ? spawn("bash", [script, ...args], { ...options, stdio: ["pipe", "pipe", "pipe"] })
+    : spawn("bash", [script, ...args], { ...options, stdio: ["ignore", "pipe", "pipe"] })
+}
+
 function run(
   script: string,
   args: string[],
   env: Record<string, string>,
-  stdin = "",
+  stdin?: string,
 ): Promise<RunResult> {
   return new Promise((resolve, reject) => {
-    const child = spawn("bash", [script, ...args], {
-      env: { PATH: process.env.PATH ?? "", ...env },
-      stdio: ["pipe", "pipe", "pipe"],
-    })
+    const child = start(script, args, env, stdin !== undefined)
     let stdout = ""
     let stderr = ""
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
@@ -36,7 +46,7 @@ function run(
     })
     child.on("error", reject)
     child.on("close", (code) => resolve({ code, stdout, stderr }))
-    child.stdin.end(stdin)
+    if (stdin !== undefined) child.stdin?.end(stdin)
   })
 }
 
