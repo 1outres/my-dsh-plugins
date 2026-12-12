@@ -129,7 +129,7 @@ describe("freehand preset", () => {
 
   it("gives the agent entry the whole freehand config, the bridge included", () => {
     expect(rowOf(rows(), "agent")).toMatchObject({
-      name: "@1outres/dsh-plugin-freehand/agent",
+      name: "@loutres/dsh-plugin-freehand/agent",
       config: { creator: false, freehand: Config({}) },
     })
   })

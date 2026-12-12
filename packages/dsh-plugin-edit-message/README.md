@@ -1,4 +1,4 @@
-# @1outres/dsh-plugin-edit-message
+# @loutres/dsh-plugin-edit-message
 
 Edit a message you already sent in the DeepSeek Harness Web UI, the way chat
 apps do: click **Edit** beside Copy, change the text, and send. The
@@ -7,11 +7,11 @@ conversation restarts from just before that message with the edited text.
 Install just this plugin:
 
 ```sh
-dsh plugin add @1outres/dsh-plugin-edit-message
+dsh plugin add @loutres/dsh-plugin-edit-message
 ```
 
 Or install it with every plugin in the repository through the
-[`@1outres/dsh-plugins`](../dsh-plugins) bundle. Enable one or the other: both
+[`@loutres/dsh-plugins`](../dsh-plugins) bundle. Enable one or the other: both
 insert the same `edit-message` row.
 
 ## Editing a message

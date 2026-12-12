@@ -100,7 +100,7 @@ describe("freehand preset", () => {
       name: AGENT_ENTRY,
       config: { creator: false, freehand: config },
     })
-    expect(AGENT_ENTRY).toBe("@1outres/dsh-plugin-freehand/agent")
+    expect(AGENT_ENTRY).toBe("@loutres/dsh-plugin-freehand/agent")
   })
 
   it("mounts the same agent entry for the creator preset, marked as a creator", () => {

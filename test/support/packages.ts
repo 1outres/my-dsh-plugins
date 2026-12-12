@@ -27,7 +27,7 @@ export interface DisplayLocale {
   [key: string]: unknown
 }
 
-export const SCOPE = "@1outres"
+export const SCOPE = "@loutres"
 export const BUNDLE_DIRECTORY = "dsh-plugins"
 export const PLUGIN_PREFIX = "dsh-plugin-"
 export const REPOSITORY_URL = "git+https://github.com/1outres/my-dsh-plugins.git"

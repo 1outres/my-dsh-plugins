@@ -163,7 +163,7 @@ describe("background client half", () => {
     apply(ctx as unknown as ClientContext)
 
     expect(styleTags).toHaveLength(1)
-    expect(styleTags[0]?.dataset.plugin).toBe("@1outres/dsh-plugin-background")
+    expect(styleTags[0]?.dataset.plugin).toBe("@loutres/dsh-plugin-background")
     expect(registrations.some((registration) => registration.id === "background")).toBe(true)
     expect(rootAttributes.has("data-dsh-background")).toBe(false)
     expect(overrides).toHaveLength(0)

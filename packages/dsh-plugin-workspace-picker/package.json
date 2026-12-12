@@ -1,6 +1,6 @@
 {
-  "name": "@1outres/dsh-plugin-workspace-picker",
-  "version": "0.15.0",
+  "name": "@loutres/dsh-plugin-workspace-picker",
+  "version": "0.16.0",
   "description": "Replaces the DeepSeek Harness new session workspace menu with a searchable one that lists favorite and recent workspaces first and adds folders by path.",
   "repository": {
     "type": "git",

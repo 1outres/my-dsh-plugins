@@ -1,6 +1,6 @@
 {
-  "name": "@1outres/dsh-plugin-task-board",
-  "version": "0.15.0",
+  "name": "@loutres/dsh-plugin-task-board",
+  "version": "0.16.0",
   "description": "Adds a task board to each DeepSeek Harness project, so you can write cards, send one to an agent with /task, and let the agent comment on it and move it.",
   "repository": {
     "type": "git",

@@ -19,7 +19,7 @@ function execute(bundle: string): { loaded: Loaded } {
   const previous = holder.window
   holder.window = window
   try {
-    new Function(wrapClient("@1outres/dsh-plugin-example", bundle))()
+    new Function(wrapClient("@loutres/dsh-plugin-example", bundle))()
   } finally {
     holder.window = previous
   }
@@ -36,7 +36,7 @@ describe("the wrapped client bundle", () => {
 
   it("keeps the module id and exports", () => {
     const { loaded } = execute("module.exports.answer = 42")
-    expect(loaded.id).toBe("@1outres/dsh-plugin-example")
+    expect(loaded.id).toBe("@loutres/dsh-plugin-example")
     expect(loaded.factory(() => {}).answer).toBe(42)
   })
 })

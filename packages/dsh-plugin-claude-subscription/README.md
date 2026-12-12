@@ -1,4 +1,4 @@
-# @1outres/dsh-plugin-claude-subscription
+# @loutres/dsh-plugin-claude-subscription
 
 Use your own Claude subscription as an LLM provider in DeepSeek Harness (DSH).
 
@@ -13,11 +13,11 @@ are off, so the model can only call the tools DSH offers, and DSH runs them.
 Install just this plugin:
 
 ```sh
-dsh plugin add @1outres/dsh-plugin-claude-subscription
+dsh plugin add @loutres/dsh-plugin-claude-subscription
 ```
 
 Or install it with every plugin in the repository through the
-[`@1outres/dsh-plugins`](../dsh-plugins) bundle. Enable one or the other: both
+[`@loutres/dsh-plugins`](../dsh-plugins) bundle. Enable one or the other: both
 insert the same `claude-subscription` row.
 
 ## Requirements

@@ -1,4 +1,4 @@
-# @1outres/dsh-plugin-mode-memory
+# @loutres/dsh-plugin-mode-memory
 
 Remembers the agent preset ("mode") each project last used and opens that
 project's new blank sessions with it. Without this plugin every new session
@@ -6,11 +6,11 @@ starts with the global default preset, and reusing an existing blank session
 switches it back to that default.
 
 ```sh
-dsh plugin add @1outres/dsh-plugin-mode-memory
+dsh plugin add @loutres/dsh-plugin-mode-memory
 ```
 
 Or install it with every plugin in the repository through the
-[`@1outres/dsh-plugins`](../dsh-plugins) bundle. Enable one or the other: both
+[`@loutres/dsh-plugins`](../dsh-plugins) bundle. Enable one or the other: both
 insert the same `mode-memory` row.
 
 ## When it remembers

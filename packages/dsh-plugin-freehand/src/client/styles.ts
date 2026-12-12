@@ -1,6 +1,6 @@
 import { CONTEXT_CSS } from "./context-styles"
 
-const PLUGIN_ID = "@1outres/dsh-plugin-freehand"
+const PLUGIN_ID = "@loutres/dsh-plugin-freehand"
 const ROOT_ATTRIBUTE = "data-freehand-plugin"
 
 export const FREEHAND_CSS = `

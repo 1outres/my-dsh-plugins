@@ -587,7 +587,7 @@ describe("notify client half", () => {
       package: string
       descriptors: readonly { service: string; method: string; mode?: string }[]
     }
-    expect(contribution.package).toBe("@1outres/dsh-plugin-notify")
+    expect(contribution.package).toBe("@loutres/dsh-plugin-notify")
     expect(
       contribution.descriptors.find((descriptor) => descriptor.service === "notifyActivity"),
     ).toMatchObject({ method: "watch", mode: "stream" })
@@ -626,7 +626,7 @@ describe("notify client half", () => {
     await apply(harness.ctx)
 
     expect(styleTags).toHaveLength(1)
-    expect(styleTags[0]?.dataset.plugin).toBe("@1outres/dsh-plugin-notify")
+    expect(styleTags[0]?.dataset.plugin).toBe("@loutres/dsh-plugin-notify")
     expect(styleTags[0]?.textContent).toContain(".dsh-notify-switch")
 
     harness.dispose()

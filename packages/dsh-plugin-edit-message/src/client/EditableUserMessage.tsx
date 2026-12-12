@@ -205,7 +205,7 @@ function MessageEditor({
 
   const images = message.parts.images.length
   return (
-    <div className="dsh-em-editor" data-plugin="@1outres/dsh-plugin-edit-message">
+    <div className="dsh-em-editor" data-plugin="@loutres/dsh-plugin-edit-message">
       <div className="dsh-em-box">
         <textarea
           ref={input}

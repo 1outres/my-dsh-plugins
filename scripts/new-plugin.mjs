@@ -4,7 +4,7 @@ import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
-const SCOPE = "@1outres"
+const SCOPE = "@loutres"
 const BUNDLE_DIRECTORY = "dsh-plugins"
 const REPOSITORY_URL = "git+https://github.com/1outres/my-dsh-plugins.git"
 /** Grey on purpose: the repository test asks for a tile color no other plugin is close to. */

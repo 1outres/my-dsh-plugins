@@ -1,4 +1,4 @@
-# @1outres/dsh-plugin-scratchpad
+# @loutres/dsh-plugin-scratchpad
 
 A place for work that belongs to no repository: one-off scripts, small
 experiments, research, writing. **New scratch** creates a new empty directory,
@@ -8,11 +8,11 @@ session when you are done and the directory is moved out of the way.
 Install just this plugin:
 
 ```sh
-dsh plugin add @1outres/dsh-plugin-scratchpad
+dsh plugin add @loutres/dsh-plugin-scratchpad
 ```
 
 Or install it with every plugin in the repository through the
-[`@1outres/dsh-plugins`](../dsh-plugins) bundle. Enable one or the other: both
+[`@loutres/dsh-plugins`](../dsh-plugins) bundle. Enable one or the other: both
 insert the same `scratchpad` row.
 
 ## Starting a scratch
