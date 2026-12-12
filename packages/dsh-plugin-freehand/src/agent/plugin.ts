@@ -4,7 +4,7 @@ import type { Agent } from "@deepseek-ai/dsh-agent"
 import type {} from "@deepseek-ai/dsh-attachment"
 import { createUserMessage, type UserMessage } from "@deepseek-ai/dsh-llm"
 import type {} from "@deepseek-ai/dsh-sandbox-policy"
-import { scopeOf, scopeTarget } from "@deepseek-ai/dsh-scope"
+import { scopeTarget } from "@deepseek-ai/dsh-scope"
 import type { Session, SessionEventInput } from "@deepseek-ai/dsh-session"
 import type { ProjectionHandle } from "@deepseek-ai/dsh-session-projection"
 import type {} from "@deepseek-ai/dsh-shell"
@@ -12,7 +12,7 @@ import type {} from "@deepseek-ai/dsh-shell-env"
 import type {} from "@deepseek-ai/dsh-skill"
 import type {} from "@deepseek-ai/dsh-system-prompt"
 import type {} from "@deepseek-ai/dsh-token-meter"
-import type {} from "@deepseek-ai/dsh-tool-executor-ptc"
+import type {} from "@deepseek-ai/dsh-tool-registry-ptc"
 import type { ToolRunContext } from "@deepseek-ai/dsh-tools"
 import { ToolExecutionPipeline } from "@deepseek-ai/dsh-tools/pipeline"
 import type {} from "@deepseek-ai/dsh-working-directory"
@@ -29,7 +29,6 @@ import { BridgeProvider } from "./bridge-provider"
 import { runCommand } from "./command"
 import { gatherContextBlock } from "./context-block"
 import { editBatch } from "./edit-batch"
-import { FreehandExecutor } from "./executor"
 import { type CreatorVariant, harnessFactsOf } from "./harness"
 import type { HostPorts } from "./host"
 import { imageSupport, importImage } from "./images"
@@ -38,6 +37,7 @@ import { type FailureKey, FailureNotices } from "./notices"
 import { messageOf, readCommandOutput } from "./output"
 import { progressProjection } from "./progress"
 import { registerPrompt, shadowAgentContexts } from "./prompt"
+import { FreehandToolRegistry, type ToolBindings } from "./registry"
 import { repliesProjection } from "./replies"
 import { EditHistory, handleRequestError, pendingEdit, type RevertPorts } from "./revert"
 import { SandboxNotices } from "./sandbox"
@@ -112,15 +112,16 @@ export async function wireAgentEntry(
     ? await ctx.sessionProjections.register(progressProjection)
     : null
   const replies = await ctx.sessionProjections.register(repliesProjection)
-  const scope = scopeOf(ctx)
-  const reachable = bridgeTools(ctx.tools, config.bridge.deny)
+  const registry = new FreehandToolRegistry()
+  ctx.tools.setRoot(registry)
+  const reachable = bridgeTools(registry, config.bridge.deny)
   const pipeline = new ToolExecutionPipeline(ctx, {
-    get: (name, called, toolSet) => reachable.resolve(name, { scope: called, toolSet }),
+    get: (name, called) => reachable.resolve(name, called),
   })
   const failures = new FailureNotices()
   const bridge = config.bridge.enabled
     ? new BridgeProvider(
-        () => startBridge(ctx, config, host, scope, pipeline),
+        () => startBridge(ctx, config, host, registry, pipeline),
         (level, message) =>
           level === "error"
             ? ctx.logger.error(`freehand: ${message}`)
@@ -149,7 +150,6 @@ export async function wireAgentEntry(
     progressUpdates: config.progressUpdates,
     creator: creator !== null,
   })
-  ctx.tools.setExecutor(new FreehandExecutor(ctx))
   const tool = createBashTool({
     defaultTimeoutSeconds: config.bashTimeoutSeconds,
     maxChars: config.toolOutputMaxChars,
@@ -218,17 +218,13 @@ async function startBridge(
   ctx: Context,
   config: FreehandConfig,
   host: HostPorts,
-  scope: ReturnType<typeof scopeOf>,
+  bindings: ToolBindings,
   pipeline: ToolExecutionPipeline,
 ) {
-  if (scope === undefined) {
-    throw new Error("the plugin has no scope, so it cannot see the tools of the preset")
-  }
   return await createBridge({
     root: host.root,
     own: host.own,
-    tools: ctx.tools,
-    scope,
+    bindings,
     pipeline,
     config: config.bridge,
     now: host.clock.now,
@@ -524,7 +520,7 @@ async function contextMessage(wiring: Wiring, agent: Agent, signal: AbortSignal)
       bridgeNote: () => {
         if (wiring.bridge === null) return null
         const started = wiring.bridge.current()
-        if (started !== null) return started.note()
+        if (started !== null) return started.note(agent)
         const reason = wiring.bridge.failureReason()
         if (reason === null) return null
         wiring.failures.isNew("bridge-model", reason)

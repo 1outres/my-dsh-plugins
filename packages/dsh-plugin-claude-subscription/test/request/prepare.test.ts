@@ -636,7 +636,11 @@ describe("images", () => {
     const signal = new AbortController().signal
     await prepare([user([imageBlock(ref)])], { signal }, withReader(reader))
     expect(reader.calls).toEqual([
-      [ref, { width: 640, height: 480, maxBytes: 1024 * 1024 }, signal],
+      [
+        ref,
+        { width: 640, height: 480, maxImageBytes: 1024 * 1024, imageTargetBytes: 1024 * 1024 },
+        signal,
+      ],
     ])
   })
 

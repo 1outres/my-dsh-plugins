@@ -52,6 +52,17 @@ describe("createPlugin", () => {
     expect(await clientDictionaryProblems(directory)).toEqual([])
   })
 
+  it("asks for the cordis and react ranges the repository builds against", async () => {
+    const { directoryName } = await createPlugin(root, "my-thing")
+    const manifest = readManifest(join(root, "packages", directoryName))
+    const workspace = readManifest(repository)
+
+    expect(manifest.peerDependencies).toEqual({
+      "@deepseek-ai/cordis": workspace.devDependencies?.["@deepseek-ai/cordis"],
+      react: workspace.devDependencies?.react,
+    })
+  })
+
   it("leaves placeholder text that the repository test rejects", async () => {
     const { directoryName } = await createPlugin(root, "my-thing")
 

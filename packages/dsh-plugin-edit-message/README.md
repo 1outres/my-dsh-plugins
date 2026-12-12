@@ -70,11 +70,11 @@ can be unarchived. The new session has a new id and URL.
   delete a session.
 - Renaming the fork pins its title, as a manual rename does, so it is no
   longer generated automatically.
-- The Edit button is added to the shipped message bubble, which offers no
-  slot for message actions. The plugin wraps the shipped `user` renderer of
-  `conversation.chat.node` and appends its button to that bubble's action
-  row. If a Harness update changes that row, the button is not shown; if the
-  wrapper throws, the slot runtime retires it and the shipped bubble returns.
+- The Edit button is added to the shipped message bubble's action row. The
+  plugin wraps the shipped `user` renderer of `conversation.chat.node` and
+  appends its button to that row. If a Harness update changes that row, the
+  button is not shown; if the wrapper throws, the slot runtime retires it and
+  the shipped bubble returns.
 - English only.
 
 ## How it works

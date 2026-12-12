@@ -5,13 +5,13 @@ import type { SessionEvent } from "@deepseek-ai/dsh-session"
 import type {
   PostToolDecision,
   ToolDefinition,
-  ToolExecutor,
   ToolRestriction,
   ToolRunContext,
 } from "@deepseek-ai/dsh-tools"
 import { describe, expect, it } from "vitest"
 import type { HostFiles, HostPorts } from "../src/agent/host"
 import { inject, name, wireAgentEntry } from "../src/agent/plugin"
+import type { FreehandToolRegistry } from "../src/agent/registry"
 import { Config } from "../src/config"
 import { PROGRESS_REMINDER } from "../src/core/progress"
 import { CUT_OFF_NOTE, INTERRUPT_NOTE, INTERRUPTED_RESULT } from "../src/core/replies"
@@ -21,14 +21,6 @@ import { assistant, call, system, text, tool, user } from "./nodes"
 import { event, fakeSession } from "./session-support"
 
 type Listener = (...args: never[]) => unknown
-
-const BRIDGE_TOOL = {
-  name: "web_search",
-  description: "Search the web.",
-  parameters: { type: "object" },
-  output: { schema: { type: "object" }, render: () => [{ type: "text", text: "" }] },
-  execute: async () => ({}),
-} as unknown as ToolDefinition
 
 function hostOf(store: Map<string, string>, options: SetupOptions = {}): HostPorts {
   const files: HostFiles = {
@@ -79,7 +71,6 @@ function hostOf(store: Map<string, string>, options: SetupOptions = {}): HostPor
 interface SetupOptions {
   failScript?: boolean
   failTranscript?: boolean
-  readonly unscoped?: boolean
   readonly nodes?: SurfaceNode[]
   readonly extraEvents?: SessionEvent[]
 }
@@ -93,7 +84,7 @@ function setup(options: SetupOptions = {}) {
   const listeners = new Map<string, { listener: Listener; options?: object }>()
   const registered: ToolDefinition[] = []
   const agentTools: ToolDefinition[] = []
-  const executors: ToolExecutor[] = []
+  const roots: FreehandToolRegistry[] = []
   const agentContexts: string[] = []
   const restrictions: ToolRestriction[] = []
   const cleanups: (() => void)[] = []
@@ -161,16 +152,14 @@ function setup(options: SetupOptions = {}) {
         restrictions.push(restriction)
         return () => {}
       },
-      setExecutor: (executor: ToolExecutor) => {
-        executors.push(executor)
+      setRoot: (root: FreehandToolRegistry) => {
+        roots.push(root)
         return () => {}
       },
       register: (tool: ToolDefinition) => {
         registered.push(tool)
         return () => {}
       },
-      definitions: () => [BRIDGE_TOOL],
-      executable: (name: string) => (name === BRIDGE_TOOL.name ? BRIDGE_TOOL : undefined),
     },
     logger: {
       warn: () => {},
@@ -220,7 +209,7 @@ function setup(options: SetupOptions = {}) {
     },
   }
   return {
-    ctx: options.unscoped === true ? ctx : withScope(ctx),
+    ctx: withScope(ctx),
     appended,
     steered,
     log,
@@ -233,7 +222,7 @@ function setup(options: SetupOptions = {}) {
     registered,
     agentTools,
     agentContexts,
-    executors,
+    roots,
     restrictions,
     cleanups,
     agent,
@@ -293,16 +282,12 @@ describe("agent entry", () => {
     ])
   })
 
-  it("shows only bash to the model and keeps every other tool for the step", async () => {
+  it("installs the freehand root and registers its bash tool", async () => {
     const setupResult = setup()
     await wireAgentEntry(setupResult.ctx as never, Config({}), hostOf(setupResult.store), null)
     expect(setupResult.restrictions).toEqual([])
-    const executor = setupResult.executors[0]
-    if (executor === undefined) throw new Error("expected an executor")
-    const bash = setupResult.registered[0] as ToolDefinition
-    const schemas = executor.describe([BRIDGE_TOOL, bash]).schemas
-    expect(schemas.map((schema) => schema.name)).toEqual(["bash"])
-    expect(bash.name).toBe("bash")
+    expect(setupResult.roots).toHaveLength(1)
+    expect(setupResult.registered.map((tool) => tool.name)).toEqual(["bash"])
     expect(setupResult.log).toContain("suppressed")
     expect(setupResult.listeners.get("agent/pre-step")?.options).toEqual({ prepend: true })
   })
@@ -367,19 +352,6 @@ describe("agent entry", () => {
     )
     expect(errors).toEqual(["freehand: the tools bridge did not start: read-only home"])
     expect(infos).toEqual(["freehand: the tools bridge works now"])
-  })
-
-  it("does not start the bridge without a scope and says why", async () => {
-    const { ctx, store, agent, registered, shellRequests, errors } = setup({ unscoped: true })
-    await wireAgentEntry(ctx as never, Config({}), hostOf(store), null)
-    const message = "the plugin has no scope, so it cannot see the tools of the preset"
-    expect(errors).toEqual([`freehand: the tools bridge did not start: ${message}`])
-    const tool = registered[0] as ToolDefinition
-    const value = (await tool.execute({ command: "echo hi" }, execRequest(agent))) as {
-      text: string
-    }
-    expect(value.text).toContain(`[harness] tools bridge: ${message}`)
-    expect(shellRequests[0]?.env).toEqual({})
   })
 
   it("shows a bridge start failure in the first message", async () => {

@@ -6,7 +6,7 @@ import type { BackgroundConfig, ClientContext, ThemeSnapshot } from "../src/clie
 // The primitives barrel carries browser-only CSS and undeclared runtime
 // dependencies; these tests exercise the host wiring, so the Switch only has
 // to exist.
-vi.mock("@deepseek-ai/dsh-client-ui-primitives", () => ({ Switch: () => null }))
+vi.mock("@deepseek-ai/dsh-client-ui-primitives/client", () => ({ Switch: () => null }))
 
 interface FakeStyle {
   setProperty(name: string, value: string): void

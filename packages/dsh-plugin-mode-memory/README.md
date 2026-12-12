@@ -21,6 +21,9 @@ one. The plugin listens for `agent-preset/selected` and stores the preset under
 the session's `cwd`, so a project keeps one preset however many sessions it
 opens.
 
+A session that records no preset, such as an imported or SDK session, records
+one when its first turn starts. That preset is saved the same way.
+
 The Host switches a reused blank session to the global default inside
 `session.create`. That reset is not a choice and is never remembered, so a
 project with no memory keeps following the global default, including later

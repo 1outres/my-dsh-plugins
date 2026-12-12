@@ -35,7 +35,7 @@ of it, and `freehand-creator` is the Creator variant of the Freehand preset
 (see [`@loutres/dsh-plugin-freehand`](../dsh-plugin-freehand)).
 
 A `freehand-creator` session reaches its tools through the freehand tools
-bridge. The bridge reads the step conditions of the tools it offers, so
+bridge. The bridge offers the tools the session's agent can call, so
 `restart_harness` is offered there and the call works as it does in `cordis`.
 
 ## One restart at a time

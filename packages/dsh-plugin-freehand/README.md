@@ -356,29 +356,29 @@ mistake in the command line, the JSON, or the tool name.
 
 ### Which tools are offered
 
-The bridge offers every tool of the step: the tools the preset mounts, the
-global tools of the session, and a tool whose registration declares a step
-condition (`when`) when that condition holds for this step. DSH evaluates the
-condition itself, with the agent, the model selection and the signal of the
-step, exactly as it does for a direct call. The preset does not hide tools from
-the registry: it installs a tool executor that shows only `bash` in the
-request, so every other tool stays in the step's set and the bridge reaches it
-there. MCP server tools and resources, `present`, `task_board`,
-`ask_user_question`, the goal tools, the job and schedule tools, the file
-tools, the browser tools, the remote tools, the subagent and workflow tools,
-the office tools, the `cordis_inspect_*` tools of the Creator preset, the
-plugin tools, and the person's own plugins are offered this way. Only
-`bridge.deny` takes names away.
+The bridge offers every tool of the agent: the tools the preset mounts, the
+global tools of the session, and the tools a provider adds to that agent. DSH
+decides an agent's tools in the tool registry. A provider adds a conditional
+tool only to the agents that meet its condition. The preset does not hide
+tools from the registry: it installs a
+tool registry root that shows only `bash` in the request, so every other tool
+stays registered for the agent and the bridge reaches it there. MCP server
+tools and resources, `present`, `task_board`, `ask_user_question`, the
+goal tools, the job and schedule tools, the file tools, the browser tools, the
+remote tools, the subagent and workflow tools, the document tools, the
+`cordis_inspect_*` tools of the Creator preset, the plugin tools, and the
+person's own plugins are offered this way. Only `bridge.deny` takes names
+away.
 
-A tool whose condition does not hold is not offered, and a call to it prints
+A tool the agent was not given is not offered, and a call to it prints
 `not reachable through the tools bridge: <name>` and exits 2. The decisions
 are the tool plugins' own, so `restart_harness` of
 `@loutres/dsh-plugin-restart` works in a `freehand-creator` session and is
 refused in a plain `freehand` session, the Web tools of
 `@deepseek-ai/dsh-tool-web` (`web_search` and `web_fetch`) are offered
-when that plugin can serve the model route of the step, and `advisor` is
-offered when it is configured. `test/bridge-tools.test.ts` runs the real tool
-registry and checks the table against the tool set of a step.
+when that plugin adds them to the agent, and `advisor` is offered when it is
+configured. `test/bridge-tools.test.ts` runs the real tool registry and
+checks the table against the tools of an agent.
 
 `bridge.deny`'s default names cannot work through the bridge:
 
@@ -400,7 +400,7 @@ A pattern is a whole-name glob where `*` stands for any part of the name, so
 > `workspace-write` mode it can write only below the writable roots, exactly
 > like a direct call. Tools that do not use that file service are
 > not confined by the mode: an MCP server (for example a filesystem server),
-> `office_*`, `remote_*`, `browser_*`, `plugin_manager` and `schedule_*`
+> `document_*`, `remote_*`, `browser_*`, `plugin_manager` and `schedule_*`
 > run with the DSH user's rights. `present` only declares existing files; it
 > writes nothing. This is why the deny list matters. A person who wants a
 > strict mode sets `bridge.enabled: false` or adds names to `bridge.deny`.
@@ -550,10 +550,15 @@ of `transcript.json`. The view is for looking; nothing there changes the
 context. It follows the session as the model works.
 
 The host computes the view; the client does not read session events for it.
-The `freehand` row serves one remote method, `freehandContext.view(sessionId)`,
-which reads the session's surface and DSH's token meter (`measure()`, so the
-token counts are the meter's prices for each node under the session's model
-route). It also registers the `freehandContextSeq` session projection: the
+The `freehand` row serves one remote method, `freehandContext.view(sessionId)`.
+For a live session it reads the session's surface and DSH's token meter
+(`measure()`, so the token counts are the meter's prices for each node under
+the session's model route). A session that is not live is read through
+`ctx.sessionQuery.readSurface()`, and each node is priced with the meter's
+estimator (`estimateMessage()`); the route's image prices apply only to a live
+session. The context window of a stored session comes from its
+`contextPressure` projection. The row also registers the
+`freehandContextSeq` session projection: the
 number of the last event that changed what the model receives (a surface
 event, a request header, or an image offload). The tab reads the view again
 whenever that number changes. The projection is left out of session list
@@ -587,8 +592,9 @@ same agent part with one extra flag. The agent part:
 - makes Freehand's prompt the complete system prompt and removes the runtime
   context message (the working directory included);
 - shows only `bash` in the request and gives each agent its own `bash`; every
-  other tool stays in the step's set for the bridge, and a direct call to one
-  of them fails with `unknown tool` and a hint to use the bridge;
+  other tool stays registered for the agent and the bridge reaches it there,
+  and a direct call to one of them fails as
+  `unknown tool "<name>"; tools you can call directly: bash`;
 - lets the bash sandbox write to the session's directory under
   `<DSH home>/freehand/`;
 - drops the host reminders listed in `droppedReminderSources` before they reach
@@ -619,7 +625,7 @@ are:
 - `tool-ask-user`, `tool-todo` (`allowParallelInProgress: true`)
 - `tool-web` (`fetch: true`, `searchTimeoutMs: 60000`)
 - `present`
-- `tool-office`
+- `tool-document`
 - `tool-plugin-manager/tools` (enabled only where a profile context exists)
   and `tool-plugin-market/tools` (disabled)
 
@@ -627,10 +633,10 @@ The Creator variant mounts the same rows and adds `tool-cordis` after
 `tool-web`; it also enables `tool-plugin-market/tools` wherever a profile
 context exists.
 
-These rows stay out of the request because the freehand tool executor shows
-only `bash`. They exist for the bridge, and DSH still evaluates their step
-conditions for the step. The one exception is `bash`, which each agent
-registers for its own scope.
+These rows stay out of the request because the freehand tool registry root
+shows only `bash`. They exist for the bridge, and their own providers still
+decide which agents receive a conditional tool. The one exception is `bash`,
+which each agent registers for its own scope.
 
 ### Model-visible text from the mounted rows
 
@@ -708,7 +714,7 @@ A Creator session gets the same first message as a freehand session, and its
 ...
 </environment>
 <harness>
-Current DeepSeek Harness implementation checkout: "/nix/store/...-dsh-0.2.2-rc.5/lib/node_modules/@deepseek-ai/dsh/".
+Current DeepSeek Harness implementation checkout: "/nix/store/...-dsh-0.3.0-rc.1/lib/node_modules/@deepseek-ai/dsh/".
 The checkout location and current working directory are separate values and may differ.
 Current DeepSeek Harness Web GUI URL: "https://dsh.example/".
 You are interacting with the user through this DeepSeek Harness Web GUI.

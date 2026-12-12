@@ -116,8 +116,8 @@ export interface PickerMenuProps {
   error: string | undefined
   stale: boolean
   t: Translate
-  searchRef: RefObject<HTMLInputElement>
-  listRef: RefObject<HTMLDivElement>
+  searchRef: RefObject<HTMLInputElement | null>
+  listRef: RefObject<HTMLDivElement | null>
   onQueryChange: (query: string) => void
   onHighlight: (index: number) => void
   onChoose: (row: PickerRow) => void

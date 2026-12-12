@@ -45,8 +45,11 @@ export interface HostEvents {
   ) => Promise<QuestionAnswerLike>
 }
 
+/** Coarse product classification of a Session (`@deepseek-ai/dsh-session`). */
+export type SessionOrigin = "subagent" | "side" | "rewind"
+
 export interface SessionHeaderLike {
-  readonly origin?: "subagent"
+  readonly origin?: SessionOrigin
 }
 
 export interface SessionLike {

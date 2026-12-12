@@ -38,6 +38,7 @@ export function registerSessionTools(ctx: Context, host: HostRuntime): void {
   ctx.tools.register(
     defineTool({
       name: "remote_session_open",
+      host: "explicit",
       description: openDescription,
       parameters: {
         target: { type: "string", required: true, description: "Registered target name." },
@@ -91,6 +92,7 @@ export function registerSessionTools(ctx: Context, host: HostRuntime): void {
   ctx.tools.register(
     defineTool({
       name: "remote_session_send",
+      host: "explicit",
       description: sendDescription,
       parameters: {
         sessionId: {
@@ -174,6 +176,7 @@ export function registerSessionTools(ctx: Context, host: HostRuntime): void {
   ctx.tools.register(
     defineTool({
       name: "remote_session_read",
+      host: "explicit",
       description: readDescription,
       parameters: {
         sessionId: {
@@ -252,6 +255,7 @@ export function registerSessionTools(ctx: Context, host: HostRuntime): void {
   ctx.tools.register(
     defineTool({
       name: "remote_session_break",
+      host: "explicit",
       description: breakDescription,
       parameters: {
         sessionId: {
@@ -288,6 +292,7 @@ export function registerSessionTools(ctx: Context, host: HostRuntime): void {
   ctx.tools.register(
     defineTool({
       name: "remote_session_close",
+      host: "explicit",
       description: closeDescription,
       parameters: {
         sessionId: {

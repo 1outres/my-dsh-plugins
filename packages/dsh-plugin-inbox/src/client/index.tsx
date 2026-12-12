@@ -26,7 +26,15 @@ import type {
 } from "./types"
 import type { InboxView } from "./view-model"
 
-export const inject = ["slots", "locale", "remote", "uiWorkspace", "sessions", "contextMenus"]
+export const inject = [
+  "slots",
+  "locale",
+  "remote",
+  "uiWorkspace",
+  "sessions",
+  "contextMenus",
+  "uiSession.sessionStatus",
+]
 
 export const NAMESPACE = "inbox"
 
@@ -47,7 +55,7 @@ interface ClientContext extends BridgeContext {
   locale: {
     register(namespace: string, dicts: Record<string, Record<string, string>>): Registration
     bind(namespace: string): Translate
-    getLocale(): string
+    getLocale(): { readonly active: string }
   }
   uiWorkspace: UiWorkspace
   sessions: SessionsService
@@ -92,7 +100,8 @@ export function apply(ctx: ClientContext): void {
     notify: (text, success, action) => ctx.contextMenus.notify(text, success, action),
     t,
   })
-  const formatClock = (at: number): string => clockLabel(at, Date.now(), ctx.locale.getLocale())
+  const formatClock = (at: number): string =>
+    clockLabel(at, Date.now(), ctx.locale.getLocale().active)
   const presets = (): readonly LabeledPreset[] =>
     snoozePresets(new Date()).map((preset) => ({
       id: preset.id,

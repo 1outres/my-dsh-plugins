@@ -7,7 +7,7 @@ import { renderPrompt } from "../src/core/prompt"
 
 function assemble() {
   const ctx = new Context()
-  const systemPrompt = new SystemPrompt(ctx, {})
+  const systemPrompt = new SystemPrompt(ctx, SystemPrompt.Config({}))
   ctx.systemPrompt.section({ name: "tool:read", order: 50, text: "READ THE FILE." })
   ctx.systemPrompt.section({ name: "tool:web", order: 51, text: "SEARCH THE WEB." })
   ctx.systemPrompt.section({ name: "tool:subagent", order: 60, text: "DELEGATE." })
@@ -37,7 +37,7 @@ function assemble() {
 
 function assembleWithDelegation(applyShadow: boolean) {
   const ctx = new Context()
-  const systemPrompt = new SystemPrompt(ctx, {})
+  const systemPrompt = new SystemPrompt(ctx, SystemPrompt.Config({}))
   ctx.systemPrompt.context({
     name: "working-directory:current",
     order: systemPrompt.getContextOrder("WORKING_DIRECTORY"),
@@ -67,19 +67,19 @@ function assembleWithDelegation(applyShadow: boolean) {
 describe("the freehand system prompt", () => {
   it("keeps only the freehand persona, not the sections of the mounted rows", async () => {
     const assembled = await assemble()
-    expect(assembled.sections).toEqual([
-      {
-        name: "deployment:persona-prefix",
-        text: renderPrompt({
-          transcriptPath: "/home/me/.dsh/freehand/s1/transcript.json",
-          interactive: true,
-          progressUpdates: true,
-          workingDirectory: "/work/s1",
-          creator: false,
-        }),
-        interpolate: false,
-      },
-    ])
+    expect(assembled.sections).toHaveLength(1)
+    expect(assembled.sections[0]).toMatchObject({
+      name: "deployment:persona-prefix",
+      text: renderPrompt({
+        transcriptPath: "/home/me/.dsh/freehand/s1/transcript.json",
+        interactive: true,
+        progressUpdates: true,
+        workingDirectory: "/work/s1",
+        creator: false,
+      }),
+      interpolate: false,
+      complete: true,
+    })
     const all = assembled.sections.map((section) => section.text).join("\n")
     expect(all).not.toContain("READ THE FILE.")
     expect(all).not.toContain("SEARCH THE WEB.")
