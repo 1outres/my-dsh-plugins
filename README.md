@@ -50,15 +50,13 @@ Row ids are the configuration namespaces. Disable a plugin by setting `disabled:
 | ------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `creator-ptc` | `Creator (PTC)` | The shipped Creator preset, with PTC tool presentation: the model calls every tool through `run_code` and a generated SDK instead of native function calling. |
 
-A preset is a full copy of a shipped preset, because a preset cannot inherit from another. Re-copy the child list (and keep the single `tool-executor-ptc` row) when a DSH upgrade changes the Creator preset it mirrors.
+A preset is a full copy of a shipped preset, because a preset cannot inherit from another. Re-copy the child list (and keep the single `tool-registry-ptc` row) when a DSH upgrade changes the Creator preset it mirrors.
 
 ## Requirements
 
-- DeepSeek Harness `>=0.2.2-rc.5 <0.3.0` (the mobile plugin follows the
-  navigation drawer and phone focus behavior that `0.2.2` ships, and the
-  playwright and remote plugins find the root session with
-  `ctx.subagents.rootOf`, which replaces the removed
-  `ctx.agents.isOwnedBy`).
+- DeepSeek Harness `>=0.3.0-rc.1 <0.4.0`. The plugins use the tool
+  registries, the client slot markup and the React 19 client runtime that
+  `0.3.0` ships, so older releases do not work.
 - Node.js 22 or newer.
 - pnpm 12 (the repository pins `pnpm@12.9.0` in `package.json`).
 

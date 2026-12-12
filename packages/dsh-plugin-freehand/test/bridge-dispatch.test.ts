@@ -14,7 +14,6 @@ import type {
 import { describe, expect, it } from "vitest"
 import {
   type BridgeCallPorts,
-  type BridgeLookup,
   type BridgePipeline,
   type BridgeTools,
   createBridgeCall,
@@ -65,8 +64,6 @@ interface SetupOptions {
   readonly writeOutput?: (index: number, text: string) => Promise<string>
   readonly maxTextChars?: number
   readonly tools?: BridgeTools
-  readonly toolSet?: unknown
-  readonly schema?: unknown
   readonly onPrepare?: (input: ToolExecutionInput) => void
 }
 
@@ -99,8 +96,6 @@ function setup(options: SetupOptions = {}) {
     name: "bash",
     arguments: {},
     signal: new AbortController().signal,
-    ...(options.toolSet === undefined ? {} : { toolSet: options.toolSet }),
-    ...(options.schema === undefined ? {} : { schema: options.schema }),
   } as unknown as ToolExecutionInput)
   exec.deferContext = (context) => deferred.push(context)
   exec.concludeTurn = () => concluded.push(String(exec.callId))
@@ -134,6 +129,7 @@ function setup(options: SetupOptions = {}) {
     concluded,
     warnings,
     writes,
+    exec,
   }
 }
 
@@ -187,21 +183,19 @@ describe("bridged list and schema", () => {
 })
 
 describe("bridged lookup", () => {
-  it("looks tools up with the agent and the step tool set of the bash call", async () => {
-    const toolSet = { name: "freehand-step" }
-    const seen: BridgeLookup[] = []
+  it("looks tools up with the calling agent", async () => {
+    const seen: unknown[] = []
     const recording: BridgeTools = {
-      all: (lookup) => {
-        seen.push(lookup)
+      all: (scope) => {
+        seen.push(scope)
         return []
       },
       resolve: () => undefined,
       mcpServers: () => [],
     }
-    const setupResult = setup({ toolSet, tools: recording })
+    const setupResult = setup({ tools: recording })
     await setupResult.call({ ticket: "t", op: "list", name: null, body: "" }, signal())
-    expect(seen[0]?.scope).toEqual({ id: "s1" })
-    expect(seen[0]?.toolSet).toBe(toolSet)
+    expect(seen).toEqual([{ id: "s1" }])
   })
 })
 
@@ -236,14 +230,13 @@ describe("bridged call", () => {
     ])
   })
 
-  it("passes the step tool set and schema of the bash call", async () => {
-    const toolSet = { name: "freehand-step" }
-    const schema = { name: "bash" }
+  it("passes the enclosing call token and target as the parent", async () => {
     const seen: ToolExecutionInput[] = []
-    const setupResult = setup({ toolSet, schema, onPrepare: (input) => seen.push(input) })
+    const setupResult = setup({ onPrepare: (input) => seen.push(input) })
     await setupResult.call(request("web_search"), signal())
-    expect(seen[0]?.toolSet).toBe(toolSet)
-    expect(seen[0]?.schema).toBe(schema)
+    expect(seen[0]?.agent).toEqual({ id: "s1" })
+    expect(seen[0]?.parent).toEqual({ token: setupResult.exec.token, host: undefined })
+    expect(seen[0]?.toolStep).toBeUndefined()
   })
 
   it("numbers each call from the same bash call", async () => {

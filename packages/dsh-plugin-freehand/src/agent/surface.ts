@@ -1,5 +1,11 @@
 import type { Message } from "@deepseek-ai/dsh-llm"
-import type { Session, SessionEvent, SessionEventInput, SessionSeq } from "@deepseek-ai/dsh-session"
+import {
+  deriveEventMessage,
+  type Session,
+  type SessionEvent,
+  type SessionEventInput,
+  type SessionSeq,
+} from "@deepseek-ai/dsh-session"
 import type { SurfaceNode } from "../core/types"
 
 export type SurfaceSession = Pick<Session, "surface" | "eventAt" | "deriveEventMessage">
@@ -15,6 +21,10 @@ export function surfaceNodes(session: SurfaceSession): SurfaceNode[] {
     if (event === undefined) throw new Error(`freehand: surface node ${seq} has no event`)
     return nodeOf(seq, session.deriveEventMessage(event) ?? emptySystemMessage(seq, event))
   })
+}
+
+export function surfaceNodeOfEvent(event: SessionEvent): SurfaceNode {
+  return nodeOf(event.seq, deriveEventMessage(event) ?? emptySystemMessage(event.seq, event))
 }
 
 export function messageAt(ports: MessagePorts, seq: SessionSeq): Message {

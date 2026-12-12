@@ -42,7 +42,7 @@ describe("freehand preset", () => {
       "tool-todo",
       "tool-web",
       "present",
-      "tool-office",
+      "tool-document",
       "tool-plugin-manager",
       "tool-plugin-market",
     ])
@@ -76,7 +76,7 @@ describe("freehand preset", () => {
     expect(rowOf(rows(), "tool-goal")).toMatchObject({ name: "@deepseek-ai/dsh-tool-goal" })
     expect(rowOf(rows(), "tool-ask-user")).toMatchObject({ name: "@deepseek-ai/dsh-tool-ask-user" })
     expect(rowOf(rows(), "present")).toMatchObject({ name: "@deepseek-ai/dsh-tool-present" })
-    expect(rowOf(rows(), "tool-office")).toMatchObject({ name: "@deepseek-ai/dsh-tool-office" })
+    expect(rowOf(rows(), "tool-document")).toMatchObject({ name: "@deepseek-ai/dsh-tool-document" })
     expect(rowOf(rows(), "tool-skill")).toMatchObject({ name: "@deepseek-ai/dsh-tool-skill" })
     expect(rowOf(rows(), "tool-schedule")).toMatchObject({ name: "@deepseek-ai/dsh-tool-schedule" })
     expect(rowOf(rows(), "tool-jobs")).toMatchObject({ name: "@deepseek-ai/dsh-tool-jobs" })
@@ -163,7 +163,7 @@ describe("freehand creator preset", () => {
       "tool-web",
       "tool-cordis",
       "present",
-      "tool-office",
+      "tool-document",
       "tool-plugin-manager",
       "tool-plugin-market",
     ])

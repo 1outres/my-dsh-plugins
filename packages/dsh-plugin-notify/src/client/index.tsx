@@ -28,6 +28,7 @@ import type { ClientContext, NotifyConfig, SessionStatusMap, Translate } from ".
 export const inject = [
   "sessions",
   "uiSession",
+  "uiSession.sessionStatus",
   "uiWorkspace",
   "locale",
   "configForms",

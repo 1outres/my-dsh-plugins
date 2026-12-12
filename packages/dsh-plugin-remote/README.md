@@ -254,6 +254,8 @@ The settings namespace is `remote`.
   gateway path. A proxy that adds its own login, such as nginx
   `auth_request`, must leave the exact gateway path out of that login: the
   agent sends no browser cookie, and the gateway checks the agent key itself.
+  The Harness Web server admits this one path without a Harness login for the
+  same reason. Every other route keeps its own rule.
 - Encrypted private keys work through their passphrase field; an ssh agent on
   the Host also works.
 - Passwords cannot contain a newline.

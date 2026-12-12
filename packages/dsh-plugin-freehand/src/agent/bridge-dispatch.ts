@@ -3,34 +3,28 @@ import type { ImageAttachmentRef } from "@deepseek-ai/dsh-attachment"
 import { brandString } from "@deepseek-ai/dsh-brand"
 import type { ContentBlock, ToolCallId } from "@deepseek-ai/dsh-llm"
 import type { ScopeKey } from "@deepseek-ai/dsh-scope"
-import type { PtcDispatchLog } from "@deepseek-ai/dsh-tool-executor-ptc"
+import type { PtcDispatchLog } from "@deepseek-ai/dsh-tool-registry-ptc"
 import type {
-  ResolvedToolSet,
   ToolDefinition,
   ToolExecutionInput,
   ToolExecutionResult,
   ToolRunContext,
-  ToolsService,
 } from "@deepseek-ai/dsh-tools"
 import type { ToolExecutionPipeline } from "@deepseek-ai/dsh-tools/pipeline"
 import { mcpServersOf } from "../core/bridge-note"
 import { isToolReachable } from "../core/bridge-patterns"
 import type { BridgeReply, BridgeRequest } from "../core/bridge-protocol"
 import { bridgeResultText, cutBridgeText } from "../core/bridge-result"
+import type { ToolBindings } from "./registry"
 
 const UNKNOWN_TOOL = "not reachable through the tools bridge"
 
 export type BridgePipeline = Pick<ToolExecutionPipeline, "prepare" | "dispatch" | "complete">
 
-export interface BridgeLookup {
-  readonly scope: ScopeKey | undefined
-  readonly toolSet: ResolvedToolSet | undefined
-}
-
 export interface BridgeTools {
-  all(lookup: BridgeLookup): readonly ToolDefinition[]
-  resolve(name: string, lookup: BridgeLookup): ToolDefinition | undefined
-  mcpServers(lookup: BridgeLookup): readonly string[]
+  all(scope: ScopeKey | undefined): readonly ToolDefinition[]
+  resolve(name: string, scope: ScopeKey | undefined): ToolDefinition | undefined
+  mcpServers(scope: ScopeKey | undefined): readonly string[]
 }
 
 export interface BridgeCallPorts {
@@ -48,40 +42,32 @@ export interface BridgeCallPorts {
 
 export type BridgeCall = (request: BridgeRequest, signal: AbortSignal) => Promise<BridgeReply>
 
-export function bridgeTools(tools: ToolsService, deny: readonly string[]): BridgeTools {
-  const reachable = (lookup: BridgeLookup): readonly ToolDefinition[] =>
-    tools
-      .definitions(lookup.scope, lookup.toolSet)
-      .filter(
-        (definition) =>
-          tools.executable(definition.name, lookup.scope, lookup.toolSet) !== undefined,
-      )
-      .filter((definition) => isToolReachable(definition.name, deny))
+export function bridgeTools(bindings: ToolBindings, deny: readonly string[]): BridgeTools {
+  const reachable = (scope: ScopeKey | undefined): readonly ToolDefinition[] =>
+    bindings.bindings(scope).filter((definition) => isToolReachable(definition.name, deny))
   return {
-    all: (lookup) =>
-      [...reachable(lookup)].sort((left, right) => left.name.localeCompare(right.name)),
-    resolve: (name, lookup) =>
-      isToolReachable(name, deny)
-        ? tools.executable(name, lookup.scope, lookup.toolSet)
-        : undefined,
-    mcpServers: (lookup) => mcpServersOf(reachable(lookup).map((definition) => definition.name)),
+    all: (scope) =>
+      [...reachable(scope)].sort((left, right) => left.name.localeCompare(right.name)),
+    resolve: (name, scope) =>
+      isToolReachable(name, deny) ? bindings.binding(name, scope) : undefined,
+    mcpServers: (scope) => mcpServersOf(reachable(scope).map((definition) => definition.name)),
   }
 }
 
 export function createBridgeCall(ports: BridgeCallPorts): BridgeCall {
   let sequence = 0
-  const lookup: BridgeLookup = { scope: ports.agent, toolSet: ports.exec.toolSet }
+  const scope: ScopeKey = ports.agent
   return async (request, signal) => {
     switch (request.op) {
       case "list":
-        return textReply(ports, "list", 0, listText(ports.tools.all(lookup)))
+        return textReply(ports, "list", 0, listText(ports.tools.all(scope)))
       case "schema": {
-        const definition = ports.tools.resolve(request.name as string, lookup)
+        const definition = ports.tools.resolve(request.name as string, scope)
         if (definition === undefined) return unknownTool(request.name as string)
         return textReply(ports, definition.name, 0, schemaText(definition))
       }
       case "call":
-        return callReply(ports, request.name as string, request.body, lookup, signal, () => {
+        return callReply(ports, request.name as string, request.body, scope, signal, () => {
           sequence += 1
           return sequence
         })
@@ -110,11 +96,11 @@ async function callReply(
   ports: BridgeCallPorts,
   name: string,
   body: string,
-  lookup: BridgeLookup,
+  scope: ScopeKey,
   signal: AbortSignal,
   nextSequence: () => number,
 ): Promise<BridgeReply> {
-  if (ports.tools.resolve(name, lookup) === undefined) return unknownTool(name)
+  if (ports.tools.resolve(name, scope) === undefined) return unknownTool(name)
   const value = parseArguments(body)
   if (value === undefined) {
     return { ok: false, code: 2, text: `the arguments of ${name} must be one JSON value` }
@@ -136,9 +122,7 @@ async function callReply(
       name,
       arguments: value,
       agent: ports.agent,
-      ...(ports.exec.toolSet === undefined ? {} : { toolSet: ports.exec.toolSet }),
-      ...(ports.exec.schema === undefined ? {} : { schema: ports.exec.schema }),
-      parent: ports.exec.token,
+      parent: { token: ports.exec.token, host: ports.exec.host },
       signal,
     })
   } catch (error) {

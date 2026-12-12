@@ -107,9 +107,11 @@ function setup(options: SetupOptions) {
   }
   const exec = {
     callId: "call_7",
+    rootCallId: "call_7",
     name: "bash",
     arguments: {},
     token: Symbol("token"),
+    host: undefined,
     deferContext: (_context: UserMessage) => {},
     concludeTurn: () => {},
   } as unknown as ToolRunContext

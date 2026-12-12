@@ -22,7 +22,7 @@ insert the same `claude-subscription` row.
 
 ## Requirements
 
-- DSH 0.2.2-rc.5 or newer in the 0.2 line. Windows is not
+- DSH 0.3.0-rc.1 or newer in the 0.3 line. Windows is not
   supported.
 - The official Claude Code CLI, installed:
 
@@ -146,6 +146,9 @@ version can differ.
 - A reply that ends normally with no text and no tool call, even one with thinking,
   fails with `EMPTY_RESPONSE`, which DSH retries. A reply cut off by the output limit
   reports `max-tokens` instead.
+- Each request image is scaled to at most about 4.2 megapixels and encoded to at most
+  1 MiB. DSH shrinks a larger image, so the model sees a smaller image than the one you
+  attached.
 - A request whose retained images pass 20 MiB as base64 fails with `IMAGE_OFFLOAD_REQUIRED`.
   DSH then offloads the oldest images and retries. A dropped image keeps a text note that
   names its read-only path when DSH has one.

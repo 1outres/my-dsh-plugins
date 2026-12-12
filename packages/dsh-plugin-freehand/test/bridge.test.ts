@@ -5,12 +5,7 @@ import { join } from "node:path"
 import type { Agent } from "@deepseek-ai/dsh-agent"
 import type { UserMessage } from "@deepseek-ai/dsh-llm"
 import type { Session } from "@deepseek-ai/dsh-session"
-import type {
-  ToolDefinition,
-  ToolExecutionResult,
-  ToolRunContext,
-  ToolsService,
-} from "@deepseek-ai/dsh-tools"
+import type { ToolDefinition, ToolExecutionResult, ToolRunContext } from "@deepseek-ai/dsh-tools"
 import type {
   ScheduledToolDispatch,
   ScheduledToolPreparation,
@@ -37,10 +32,10 @@ function definition(name: string, description: string): ToolDefinition {
 
 const allTools = [presetTool, globalTool, otherPresetTool]
 
-const tools = {
-  definitions: () => allTools,
-  executable: (name: string) => allTools.find((tool) => tool.name === name),
-} as unknown as ToolsService
+const bindings = {
+  bindings: () => allTools,
+  binding: (name: string) => allTools.find((tool) => tool.name === name),
+}
 
 const pipeline = {
   prepare: (input: { callId: string }) =>
@@ -96,6 +91,7 @@ function setup() {
     name: "bash",
     arguments: {},
     token: Symbol("bash"),
+    host: undefined,
     deferContext: (message: UserMessage) => deferred.push(message),
     concludeTurn: () => {},
     signal: new AbortController().signal,
@@ -143,8 +139,7 @@ describe("bridge", () => {
     bridge = await createBridge({
       root: join(directory, "freehand"),
       own: ownFiles(join(directory, "freehand")),
-      tools,
-      scope,
+      bindings,
       pipeline,
       config: { ...config, ...overrides },
       now: Date.now,
@@ -167,7 +162,7 @@ describe("bridge", () => {
       "utf8",
     )
     expect(script.startsWith("#!/bin/bash")).toBe(true)
-    const note = host.note()
+    const note = host.note(scope)
     expect(note).toContain("<tools>")
     expect(note).toContain("freehand-tools call <tool>")
     expect(note).toContain("- MCP server: cosense")
@@ -176,7 +171,7 @@ describe("bridge", () => {
 
   it("closes the note when no tool is reachable", async () => {
     const host = await start({ deny: ["*"] })
-    expect(host.note()).toBeNull()
+    expect(host.note(scope)).toBeNull()
   })
 
   it("gives each call its own port, ticket and PATH", async () => {
@@ -255,8 +250,7 @@ describe("bridge", () => {
           ...own,
           writeExecutable: () => Promise.reject(new Error("read-only home")),
         },
-        tools,
-        scope,
+        bindings,
         pipeline,
         config,
         now: Date.now,

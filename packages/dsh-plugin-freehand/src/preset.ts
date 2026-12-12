@@ -140,7 +140,7 @@ function presetPlugins(
     },
     ...(creator ? [{ id: "tool-cordis", name: "@deepseek-ai/dsh-tool-cordis" }] : []),
     { id: "present", name: "@deepseek-ai/dsh-tool-present" },
-    { id: "tool-office", name: "@deepseek-ai/dsh-tool-office" },
+    { id: "tool-document", name: "@deepseek-ai/dsh-tool-document" },
     {
       id: "tool-plugin-manager",
       name: "@deepseek-ai/dsh-plugin-manager/tools",

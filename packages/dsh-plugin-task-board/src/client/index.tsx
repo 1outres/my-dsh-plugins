@@ -123,7 +123,6 @@ export function apply(ctx: ClientContext): void {
           available: (session) => session.sessionId.length > 0,
           ui: {
             kind: "popupSelect",
-            searchMode: "substring",
             searchLabels: () => ({
               placeholder: t("task.searchPlaceholder"),
               empty: t("task.empty"),

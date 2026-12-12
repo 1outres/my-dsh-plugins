@@ -16,6 +16,7 @@ import type {
 import type { RateLimitSnapshot } from "../../src/usage/contract"
 import { type FakeRelayControl, type FakeRelayState, fakeRelayControl } from "./fake-relay"
 import { type LocalSubprocess, localSubprocess } from "./local-subprocess"
+import { recordedRows } from "./recorded-rows"
 
 const FAKE_CLAUDE = fileURLToPath(new URL("../fixtures/fake-claude.mjs", import.meta.url))
 
@@ -95,19 +96,6 @@ function writeWrapper(root: string): string {
   writeFileSync(path, `#!/bin/sh\nexec "${process.execPath}" "${FAKE_CLAUDE}" "$@"\n`)
   chmodSync(path, 0o755)
   return path
-}
-
-function recordedRows(path: string): JsonObject[] {
-  let text: string
-  try {
-    text = readFileSync(path, "utf8")
-  } catch {
-    return []
-  }
-  return text
-    .split("\n")
-    .filter((line) => line !== "")
-    .map((line) => JSON.parse(line) as JsonObject)
 }
 
 /** One temp root, one fake CLI, one fake relay and the real child-process seam. */

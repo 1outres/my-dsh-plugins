@@ -89,7 +89,7 @@ describe("dshPackageName", () => {
 describe("undeclaredDshImports", () => {
   it("accepts a package listed in dependencies", () => {
     const directory = packageWith(
-      { dependencies: { "@deepseek-ai/schemastery": "~3.19.0" } },
+      { dependencies: { "@deepseek-ai/schemastery": "~3.20.0" } },
       { "src/index.ts": 'import z from "@deepseek-ai/schemastery"' },
     )
 
@@ -98,7 +98,7 @@ describe("undeclaredDshImports", () => {
 
   it("accepts a package listed in peerDependencies", () => {
     const directory = packageWith(
-      { peerDependencies: { "@deepseek-ai/cordis": "~4.1.0" } },
+      { peerDependencies: { "@deepseek-ai/cordis": "~4.2.0" } },
       { "src/index.ts": 'import { Service } from "@deepseek-ai/cordis"' },
     )
 
@@ -107,7 +107,7 @@ describe("undeclaredDshImports", () => {
 
   it("reports a package that neither field lists", () => {
     const directory = packageWith(
-      { peerDependencies: { "@deepseek-ai/cordis": "~4.1.0" } },
+      { peerDependencies: { "@deepseek-ai/cordis": "~4.2.0" } },
       { "src/index.ts": 'import { defineTool } from "@deepseek-ai/dsh-tools"' },
     )
 
@@ -118,7 +118,7 @@ describe("undeclaredDshImports", () => {
 
   it("names the package behind a subpath once", () => {
     const directory = packageWith(
-      { devDependencies: { "@deepseek-ai/dsh-tools": "0.2.2-rc.5" } },
+      { devDependencies: { "@deepseek-ai/dsh-tools": "0.3.0-rc.1" } },
       {
         "src/host/tools.ts":
           'import { defineTool } from "@deepseek-ai/dsh-tools"\nimport { pipeline } from "@deepseek-ai/dsh-tools/pipeline"',

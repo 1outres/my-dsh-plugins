@@ -260,6 +260,7 @@ describe("task board client half", () => {
       empty: "This board has no cards.",
       noResults: "No cards match.",
     })
+    expect("searchMode" in decoration.ui).toBe(false)
     const options = await decoration.ui.options(
       { sessionId: "session-1" },
       new AbortController().signal,

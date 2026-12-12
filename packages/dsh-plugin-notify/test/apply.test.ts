@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { DEFAULT_CONFIG } from "../src/client/config"
-import { apply } from "../src/client/index"
+import { apply, inject } from "../src/client/index"
 import type {
   ClientContext,
   NotifyConfig,
@@ -612,6 +612,10 @@ describe("notify client half", () => {
     harness.dispose()
 
     expect(FakeNotification.instances[0]?.closed).toBe(true)
+  })
+
+  it("injects the Session status service it subscribes to", () => {
+    expect(inject).toContain("uiSession.sessionStatus")
   })
 
   it("registers the settings section under the notify id", async () => {
