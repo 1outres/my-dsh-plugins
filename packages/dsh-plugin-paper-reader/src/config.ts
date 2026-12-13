@@ -1,0 +1,55 @@
+import z from "@deepseek-ai/schemastery"
+
+export interface PaperReaderConfig {
+  readonly papersDir: string
+  readonly provider: { get(): string }
+  readonly model: { get(): string }
+  readonly defaultTimerMinutes: number
+  readonly translationBatchSize: { get(): number }
+  readonly translationConcurrency: number
+  readonly translationTimeoutMs: number
+  readonly classificationFallback: boolean
+  readonly ttsUrl: { get(): string }
+  readonly autoGenerateAudio: { get(): boolean }
+  readonly ttsBatchSize: { get(): number }
+  readonly ttsTimeoutMs: { get(): number }
+}
+
+export const Config = z.object({
+  papersDir: z
+    .string()
+    .min(1)
+    .default("~/papers")
+    .description("Directory for paper JSON, imported sources, and Markdown exports."),
+  provider: z
+    .string()
+    .default("")
+    .description(
+      "Translation provider override. Set provider and model together, or leave both empty.",
+    )
+    .volatile(),
+  model: z
+    .string()
+    .default("")
+    .description(
+      "Translation model override. Set provider and model together, or leave both empty.",
+    )
+    .volatile(),
+  defaultTimerMinutes: z.natural().min(1).max(1440).default(60),
+  translationBatchSize: z.natural().min(1).max(32).default(12).volatile(),
+  translationConcurrency: z.natural().min(1).max(4).default(2),
+  translationTimeoutMs: z.natural().min(10_000).max(600_000).default(120_000).role("ms"),
+  classificationFallback: z.boolean().default(true),
+  ttsUrl: z
+    .string()
+    .default("http://127.0.0.1:8770")
+    .description("Base URL of the local paper-tts server that reads sentences aloud.")
+    .volatile(),
+  autoGenerateAudio: z
+    .boolean()
+    .default(true)
+    .description("Generate the read-aloud audio automatically when a translation completes.")
+    .volatile(),
+  ttsBatchSize: z.natural().min(1).max(32).default(8).volatile(),
+  ttsTimeoutMs: z.natural().min(30_000).max(3_600_000).default(900_000).role("ms").volatile(),
+})

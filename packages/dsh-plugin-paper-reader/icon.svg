@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none" role="img" aria-labelledby="title">
+  <title id="title">Paper reader</title>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#00C853"/>
+  <path d="M10 17c7-2.5 15-2 21 2v30c-6-4-14-4.5-21-2V17Z" fill="#FFFFFF" fill-opacity="0.95"/>
+  <path d="M54 17c-7-2.5-15-2-21 2v30c6-4 14-4.5 21-2V17Z" fill="#FFFFFF" fill-opacity="0.95"/>
+  <path d="M15 24h11M15 30h11M15 36h11M15 42h8" stroke="#00C853" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M38 24h11M38 36h11" stroke="#00C853" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M38 30h9M38 42h7" stroke="#7FE3A9" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

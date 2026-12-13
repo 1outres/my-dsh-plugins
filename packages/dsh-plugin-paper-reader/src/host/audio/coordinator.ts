@@ -1,0 +1,401 @@
+import { createHash } from "node:crypto"
+import { readFile } from "node:fs/promises"
+import { join } from "node:path"
+import type {
+  AudioClip,
+  AudioDetail,
+  AudioLang,
+  AudioOrder,
+  AudioPlaylistEntry,
+  AudioProgress,
+  Mp3Export,
+  TtsHealth,
+} from "../../shared/audio"
+import { entryMatchesOrder } from "../../shared/audio"
+import type { PaperId, PaperReaderRecord, SentenceId } from "../../shared/model"
+import type { PaperStore } from "../contract"
+import { fail } from "../errors"
+import { EventBus } from "../events"
+import { assertSafeId, atomicWrite } from "../paths"
+import { speechText } from "./speech-text"
+import { type TtsPort, TtsUnavailableError } from "./tts-client"
+
+interface ManifestClip {
+  readonly key: string
+  readonly file: string
+  readonly durationMs: number
+  readonly engine: string
+  readonly voice: string
+}
+
+interface Manifest {
+  readonly version: 1
+  clips: Record<string, ManifestClip>
+  failed: Record<string, { readonly key: string; readonly error: string }>
+}
+
+interface Wanted {
+  readonly sentenceId: SentenceId
+  readonly sectionId: string
+  readonly lang: AudioLang
+  readonly text: string
+  readonly key: string
+}
+
+interface Job {
+  readonly controller: AbortController
+  phase: AudioLang | null
+}
+
+export interface AudioSettings {
+  readonly batchSize: () => number
+  readonly autoGenerate: () => boolean
+  readonly gapMs: number
+}
+
+export interface AudioDeps {
+  readonly store: Pick<PaperStore, "get" | "list" | "watchLibrary" | "nextExportPath">
+  readonly root: string
+  readonly tts: TtsPort
+  readonly settings: AudioSettings
+}
+
+const slot = (sentenceId: string, lang: AudioLang): string => `${sentenceId}:${lang}`
+
+function clipKey(lang: AudioLang, text: string): string {
+  return createHash("sha256").update(`${lang}\u0000${text}`).digest("hex").slice(0, 32)
+}
+
+/** Everything the paper should say, in Ochiai order, English then Japanese per sentence. */
+export function wantedClips(record: PaperReaderRecord): readonly Wanted[] {
+  const wanted: Wanted[] = []
+  for (const section of record.sections) {
+    if (section.bucket === "references") continue
+    for (const block of section.blocks) {
+      if (block.kind !== "sentence") continue
+      for (const lang of ["en", "ja"] as const) {
+        const text = speechText(lang === "en" ? block.en : block.ja, lang)
+        if (text !== null) {
+          wanted.push({
+            sentenceId: block.id,
+            sectionId: section.id,
+            lang,
+            text,
+            key: clipKey(lang, text),
+          })
+        }
+      }
+    }
+  }
+  return wanted
+}
+
+/**
+ * Pre-generates one audio clip per sentence and language through the local TTS
+ * server, caches them under `.paper-reader/audio/<paperId>/`, and serves them to
+ * the panel. One paper is generated at a time (the GPU is shared): all English
+ * clips first, then all Japanese clips, so the server swaps engines rarely.
+ */
+export class AudioCoordinator {
+  readonly #deps: AudioDeps
+  readonly #manifests = new Map<string, Promise<Manifest>>()
+  readonly #jobs = new Map<string, Job>()
+  readonly #errors = new Map<string, string>()
+  readonly #queue: PaperId[] = []
+  readonly #events = new EventBus<{ changed: PaperId }>()
+  readonly #translationStatus = new Map<string, string>()
+  /** Current engine/voice per language from the last health check; a clip of another engine is stale. */
+  readonly #engines = new Map<AudioLang, string>()
+  #pumping = false
+  #disposed = false
+  readonly #unwatch: () => void
+
+  constructor(deps: AudioDeps) {
+    this.#deps = deps
+    for (const record of deps.store.list()) {
+      this.#translationStatus.set(record.summary.id, record.translation.status)
+    }
+    this.#unwatch = deps.store.watchLibrary(() => this.#onLibraryChanged())
+    void this.health().catch(() => undefined)
+  }
+
+  dispose(): void {
+    this.#disposed = true
+    this.#unwatch()
+    this.#queue.length = 0
+    for (const job of this.#jobs.values()) job.controller.abort()
+  }
+
+  watch(paperId: PaperId, listener: () => void): () => void {
+    return this.#events.on("changed", (changed) => {
+      if (changed === paperId) listener()
+    })
+  }
+
+  async health(): Promise<TtsHealth> {
+    const health = await this.#deps.tts.health()
+    for (const lang of ["en", "ja"] as const) {
+      const engine = health.engines[lang]
+      if (health.ok && engine !== null) this.#engines.set(lang, `${engine.id}/${engine.voice}`)
+    }
+    return health
+  }
+
+  #valid(clip: ManifestClip | undefined, wanted: Wanted): clip is ManifestClip {
+    if (clip === undefined || clip.key !== wanted.key) return false
+    const engine = this.#engines.get(wanted.lang)
+    return engine === undefined || engine === `${clip.engine}/${clip.voice}`
+  }
+
+  #dir(paperId: PaperId): string {
+    return join(this.#deps.root, ".paper-reader", "audio", assertSafeId(paperId))
+  }
+
+  #manifest(paperId: PaperId): Promise<Manifest> {
+    // Cache the promise, not the value: concurrent first reads must share one object.
+    let pending = this.#manifests.get(paperId)
+    if (pending === undefined) {
+      pending = readFile(join(this.#dir(paperId), "manifest.json"), "utf8").then(
+        (text): Manifest => {
+          const parsed = JSON.parse(text)
+          return parsed?.version === 1
+            ? { version: 1, clips: parsed.clips ?? {}, failed: parsed.failed ?? {} }
+            : { version: 1, clips: {}, failed: {} }
+        },
+        (): Manifest => ({ version: 1, clips: {}, failed: {} }),
+      )
+      this.#manifests.set(paperId, pending)
+    }
+    return pending
+  }
+
+  async #saveManifest(paperId: PaperId, manifest: Manifest): Promise<void> {
+    await atomicWrite(join(this.#dir(paperId), "manifest.json"), `${JSON.stringify(manifest)}\n`)
+  }
+
+  #record(paperId: PaperId): PaperReaderRecord {
+    const record = this.#deps.store.get(paperId)
+    if (record === undefined) fail("paper_not_found", "The paper is not in the library.")
+    return record
+  }
+
+  async detail(paperId: PaperId): Promise<AudioDetail> {
+    const record = this.#record(paperId)
+    const manifest = await this.#manifest(paperId)
+    const playlist: AudioPlaylistEntry[] = wantedClips(record).map((wanted) => {
+      const clip = manifest.clips[slot(wanted.sentenceId, wanted.lang)]
+      const failed = manifest.failed[slot(wanted.sentenceId, wanted.lang)]
+      const ready = this.#valid(clip, wanted)
+      return {
+        sentenceId: wanted.sentenceId,
+        sectionId: wanted.sectionId,
+        lang: wanted.lang,
+        ready,
+        durationMs: ready ? clip.durationMs : null,
+        error: !ready && failed?.key === wanted.key ? failed.error : null,
+      }
+    })
+    const ready = playlist.filter((entry) => entry.ready).length
+    const failed = playlist.filter((entry) => entry.error !== null).length
+    const job = this.#jobs.get(paperId)
+    const error = this.#errors.get(paperId) ?? null
+    const status: AudioProgress["status"] =
+      job !== undefined
+        ? "running"
+        : this.#queue.includes(paperId)
+          ? "queued"
+          : error !== null
+            ? "error"
+            : playlist.length > 0 && ready === playlist.length
+              ? "complete"
+              : ready > 0 || failed > 0
+                ? "partial"
+                : "idle"
+    let mp3Path: string | null = null
+    if (record.summary.markdownPath !== null)
+      mp3Path = record.summary.markdownPath.replace(/\.md$/u, ".mp3")
+    return {
+      paperId,
+      progress: {
+        status,
+        total: playlist.length,
+        ready,
+        failed,
+        phase: job?.phase ?? null,
+        error,
+        mp3Path,
+      },
+      playlist,
+    }
+  }
+
+  /** Queue generation of every missing clip. Failed clips are retried. */
+  async generate(paperId: PaperId): Promise<AudioProgress> {
+    this.#record(paperId)
+    this.#errors.delete(paperId)
+    if (!this.#jobs.has(paperId) && !this.#queue.includes(paperId)) this.#queue.push(paperId)
+    this.#emit(paperId)
+    void this.#pump()
+    return (await this.detail(paperId)).progress
+  }
+
+  cancel(paperId: PaperId): void {
+    const index = this.#queue.indexOf(paperId)
+    if (index >= 0) this.#queue.splice(index, 1)
+    this.#jobs.get(paperId)?.controller.abort()
+    this.#emit(paperId)
+  }
+
+  async clip(paperId: PaperId, sentenceId: SentenceId, lang: AudioLang): Promise<AudioClip> {
+    this.#record(paperId)
+    const manifest = await this.#manifest(paperId)
+    const clip = manifest.clips[slot(sentenceId, lang)]
+    if (clip === undefined) fail("audio_not_ready", "This sentence has no audio yet.")
+    try {
+      const data = await readFile(join(this.#dir(paperId), clip.file))
+      return { mime: "audio/ogg", dataBase64: data.toString("base64"), durationMs: clip.durationMs }
+    } catch {
+      fail(
+        "audio_not_ready",
+        "The audio file of this sentence is missing; generate the audio again.",
+      )
+    }
+  }
+
+  async exportMp3(paperId: PaperId, order: AudioOrder): Promise<Mp3Export> {
+    const record = this.#record(paperId)
+    const detail = await this.detail(paperId)
+    const manifest = await this.#manifest(paperId)
+    const entries = detail.playlist.filter((entry) => entryMatchesOrder(entry, order))
+    const inputs = entries.flatMap((entry) => {
+      const clip = entry.ready ? manifest.clips[slot(entry.sentenceId, entry.lang)] : undefined
+      return clip === undefined ? [] : [join(this.#dir(paperId), clip.file)]
+    })
+    if (inputs.length === 0)
+      fail("audio_not_ready", "No audio has been generated for this paper yet.")
+    const markdownPath = await this.#deps.store.nextExportPath(record)
+    const suffix = order === "bilingual" ? "" : order === "english" ? ".en" : ".ja"
+    const path = markdownPath.replace(/\.md$/u, `${suffix}.mp3`)
+    try {
+      const { durationMs } = await this.#deps.tts.concat(inputs, path, this.#deps.settings.gapMs)
+      return { path, durationMs, clips: inputs.length, missing: entries.length - inputs.length }
+    } catch (error) {
+      fail(
+        "tts_unavailable",
+        `Could not write the MP3: ${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
+  }
+
+  #emit(paperId: PaperId): void {
+    this.#events.emit("changed", paperId)
+  }
+
+  #onLibraryChanged(): void {
+    for (const record of this.#deps.store.list()) {
+      const id = record.summary.id
+      const previous = this.#translationStatus.get(id)
+      const current = record.translation.status
+      this.#translationStatus.set(id, current)
+      if (previous === current) continue
+      this.#emit(id)
+      if (current === "complete" && this.#deps.settings.autoGenerate() && !this.#disposed) {
+        void this.generate(id).catch(() => undefined)
+      }
+    }
+  }
+
+  async #pump(): Promise<void> {
+    if (this.#pumping) return
+    this.#pumping = true
+    try {
+      while (!this.#disposed && this.#queue.length > 0) {
+        const paperId = this.#queue.shift()
+        if (paperId === undefined) break
+        const job: Job = { controller: new AbortController(), phase: null }
+        this.#jobs.set(paperId, job)
+        this.#emit(paperId)
+        try {
+          await this.#run(paperId, job)
+        } catch (error) {
+          if (!job.controller.signal.aborted) {
+            this.#errors.set(paperId, error instanceof Error ? error.message : String(error))
+          }
+        } finally {
+          this.#jobs.delete(paperId)
+          this.#emit(paperId)
+        }
+      }
+    } finally {
+      this.#pumping = false
+    }
+  }
+
+  async #run(paperId: PaperId, job: Job): Promise<void> {
+    const signal = job.controller.signal
+    const health = await this.health()
+    if (!health.ok)
+      throw new TtsUnavailableError(health.error ?? `The TTS server at ${health.url} is not ready.`)
+    for (const lang of ["en", "ja"] as const) {
+      job.phase = lang
+      this.#emit(paperId)
+      // Re-read the record each phase: translations may have arrived meanwhile.
+      const record = this.#deps.store.get(paperId)
+      if (record === undefined) return
+      const manifest = await this.#manifest(paperId)
+      const todo = wantedClips(record).filter(
+        (wanted) =>
+          wanted.lang === lang &&
+          !this.#valid(manifest.clips[slot(wanted.sentenceId, lang)], wanted),
+      )
+      const size = Math.max(1, this.#deps.settings.batchSize())
+      for (let start = 0; start < todo.length; start += size) {
+        if (signal.aborted || this.#disposed) return
+        const batch = todo.slice(start, start + size)
+        let results: Awaited<ReturnType<TtsPort["synthesize"]>>
+        try {
+          results = await this.#deps.tts.synthesize(
+            lang,
+            batch.map((wanted) => ({ id: wanted.sentenceId, text: wanted.text })),
+            signal,
+          )
+        } catch (error) {
+          if (signal.aborted) return
+          if (error instanceof TtsUnavailableError) throw error
+          for (const wanted of batch) {
+            manifest.failed[slot(wanted.sentenceId, lang)] = {
+              key: wanted.key,
+              error: error instanceof Error ? error.message : String(error),
+            }
+          }
+          await this.#saveManifest(paperId, manifest)
+          this.#emit(paperId)
+          continue
+        }
+        for (const wanted of batch) {
+          const result = results.find((candidate) => candidate.id === wanted.sentenceId)
+          const name = slot(wanted.sentenceId, lang)
+          if (result === undefined || !result.ok) {
+            manifest.failed[name] = {
+              key: wanted.key,
+              error: result?.ok === false ? result.error : "No result.",
+            }
+            continue
+          }
+          const file = `${wanted.key}.ogg`
+          await atomicWrite(join(this.#dir(paperId), file), result.audio)
+          manifest.clips[name] = {
+            key: wanted.key,
+            file,
+            durationMs: result.durationMs,
+            engine: result.engine,
+            voice: result.voice,
+          }
+          delete manifest.failed[name]
+        }
+        await this.#saveManifest(paperId, manifest)
+        this.#emit(paperId)
+      }
+    }
+  }
+}

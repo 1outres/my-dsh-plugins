@@ -1,0 +1,6 @@
+# Installs this plugin on its own (dsh plugin add @loutres/dsh-plugin-paper-reader).
+# The @loutres/dsh-plugins bundle inserts the same "paper-reader" row, so select
+# one bundle or the other, never both.
+- insert:
+    - id: paper-reader
+      name: "@loutres/dsh-plugin-paper-reader"
