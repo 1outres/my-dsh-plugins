@@ -12,7 +12,9 @@ interface ContextOptions {
   inject?: "now" | "later"
   record?: ResumeRecord
   preset?: string
+  origin?: "subagent"
   rootId?: string
+  rootUnavailable?: boolean
   resolve?: { agent: Agent } | { error: { message: string } }
 }
 
@@ -38,7 +40,7 @@ function createContext(options: ContextOptions = {}) {
 
   const agent = {
     id: "a1",
-    session: { id: "s1" },
+    session: { id: "s1", header: { origin: options.origin } },
     status: "idle",
     ctx: {},
     followup: (message: UserMessage) => {
@@ -126,7 +128,12 @@ function createContext(options: ContextOptions = {}) {
       composedPreset: () => options.preset ?? "cordis",
     },
     subagents: {
-      rootOf: () => ({ id: options.rootId ?? agent.id }),
+      rootOf: () => {
+        if (options.rootUnavailable === true) {
+          throw new Error("agent has no active runtime owner")
+        }
+        return { id: options.rootId ?? agent.id }
+      },
     },
     storageDomain: {
       open: async (spec: unknown) => {
@@ -218,9 +225,31 @@ describe("restart host entry", () => {
   })
 
   it("withholds the tool from a sub-agent", async () => {
-    const fixture = createContext({ rootId: "root" })
+    const fixture = createContext({ origin: "subagent", rootId: "root" })
     await run(fixture)
     expect(fixture.included()?.get("restart_harness", fixture.agent)).toBeUndefined()
+  })
+
+  it("lets a sub-agent start before its tree root is known", async () => {
+    const fixture = createContext({ origin: "subagent", rootUnavailable: true })
+    await run(fixture)
+
+    for (const listener of fixture.listeners.get("agent/created") ?? []) {
+      listener({ agent: fixture.agent } as never)
+    }
+
+    expect(fixture.included()?.get("restart_harness", fixture.agent)).toBeUndefined()
+  })
+
+  it("refuses a caller whose tree root is another agent", async () => {
+    const fixture = createContext({ rootId: "root" })
+    await run(fixture)
+    await expect(
+      fixture
+        .included()
+        ?.get("restart_harness", fixture.agent)
+        ?.execute({}, { agent: fixture.agent, concludeTurn: vi.fn() } as never),
+    ).rejects.toThrow(/sub-agent/)
   })
 
   it("listens for disposed agents", async () => {

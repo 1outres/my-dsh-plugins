@@ -9,7 +9,9 @@ import { RESTART_TOOL_NAME, registerRestartTool } from "../src/host/tool"
 interface FixtureOptions {
   canExit?: boolean
   preset?: string
+  delegated?: boolean
   rootId?: string
+  rootUnavailable?: boolean
   refuse?: string
 }
 
@@ -19,6 +21,7 @@ function createFixture(options: FixtureOptions = {}) {
   const state = {
     canExit: options.canExit ?? true,
     preset: options.preset ?? "cordis",
+    delegated: options.delegated ?? false,
     rootId: options.rootId ?? "a1",
   }
   const requests: { caller: AgentPort; note: string | undefined }[] = []
@@ -64,7 +67,11 @@ function createFixture(options: FixtureOptions = {}) {
     presets: ["cordis"],
     coordinator,
     canExit: () => state.canExit,
-    factsOf: () => ({ agentId: "a1", rootAgentId: state.rootId, preset: state.preset }),
+    offerFactsOf: () => ({ delegated: state.delegated, preset: state.preset }),
+    callerFactsOf: () => {
+      if (options.rootUnavailable === true) throw new Error("agent has no active runtime owner")
+      return { agentId: "a1", rootAgentId: state.rootId, preset: state.preset }
+    },
     agentOf: () => caller,
   })
   const definition = included?.getAll()[0] as ToolDefinition
@@ -110,8 +117,18 @@ describe("restart tool", () => {
   })
 
   it("withholds the tool from a sub-agent", () => {
-    const fixture = createFixture({ rootId: "root" })
+    const fixture = createFixture({ delegated: true })
     expect(fixture.offered()).toBe(false)
+  })
+
+  it("decides the offer without the tree root of an agent that is still starting", () => {
+    const fixture = createFixture({ delegated: true, rootUnavailable: true })
+    const late = { id: "a2", session: { id: "s2" } } as unknown as Agent
+
+    fixture.dispatch("agent/created", { agent: late } as never)
+    fixture.dispatch("tools/change")
+
+    expect(fixture.offered(late)).toBe(false)
   })
 
   it("withholds the tool from another preset", () => {
@@ -151,6 +168,13 @@ describe("restart tool", () => {
     await expect(fixture.definition.execute({}, { agent: undefined } as never)).rejects.toThrow(
       /live agent/,
     )
+  })
+
+  it("refuses a caller whose tree root is another agent", async () => {
+    const fixture = createFixture({ rootId: "root" })
+    await expect(
+      fixture.definition.execute({}, { agent: fixture.agent, concludeTurn: vi.fn() } as never),
+    ).rejects.toThrow(/sub-agent/)
   })
 
   it("refuses a caller outside a Creator preset", async () => {

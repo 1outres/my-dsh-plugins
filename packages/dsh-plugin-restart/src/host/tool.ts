@@ -3,7 +3,7 @@ import type { Agent } from "@deepseek-ai/dsh-agent"
 import { defineTool, type ValueSchemaSpec } from "@deepseek-ai/dsh-tools"
 import { AgentToolRegistry } from "@deepseek-ai/dsh-tools/pipeline"
 import type { AgentPort, PresetId } from "../contract"
-import { type CallerFacts, callerRefusal, isRestartOffered } from "./admission"
+import { type CallerFacts, callerRefusal, isRestartOffered, type OfferFacts } from "./admission"
 import type { RestartCoordinator } from "./coordinator"
 
 export const RESTART_TOOL_NAME = "restart_harness"
@@ -14,8 +14,9 @@ export interface RestartToolOptions {
   readonly coordinator: RestartCoordinator
   /** Whether the launcher can end the process. */
   readonly canExit: () => boolean
-  /** Preset and tree position of one live agent. */
-  readonly factsOf: (agent: Agent) => CallerFacts
+  readonly offerFactsOf: (agent: Agent) => OfferFacts
+  /** Preset and tree position of an agent that calls the tool. */
+  readonly callerFactsOf: (agent: Agent) => CallerFacts
   /** The coordinator's view of one live agent. */
   readonly agentOf: (agent: Agent) => AgentPort
 }
@@ -47,7 +48,8 @@ export function registerRestartTool(ctx: Context, options: RestartToolOptions): 
   ctx.tools.include(registry)
 
   const offer = (agent: Agent): void => {
-    const offered = options.canExit() && isRestartOffered(options.factsOf(agent), options.presets)
+    const offered =
+      options.canExit() && isRestartOffered(options.offerFactsOf(agent), options.presets)
     registry.set(agent, offered ? [RESTART_TOOL_NAME] : [])
   }
   const offerAll = (): void => {
@@ -80,7 +82,7 @@ function createRestartTool(options: RestartToolOptions) {
     async execute(args, exec) {
       const agent = exec.agent
       if (agent === undefined) throw new Error("This tool needs a live agent session")
-      const refusal = callerRefusal(options.factsOf(agent), options.presets)
+      const refusal = callerRefusal(options.callerFactsOf(agent), options.presets)
       if (refusal !== undefined) throw new Error(refusal)
       options.coordinator.request(options.agentOf(agent), args.resume_note)
       exec.concludeTurn()
