@@ -34,7 +34,7 @@ interface Manifest {
   failed: Record<string, { readonly key: string; readonly error: string }>
 }
 
-interface Wanted {
+export interface Wanted {
   readonly sentenceId: SentenceId
   readonly sectionId: string
   readonly lang: AudioLang
@@ -90,6 +90,45 @@ export function wantedClips(record: PaperReaderRecord): readonly Wanted[] {
   return wanted
 }
 
+/** Both languages are spoken by one loaded model, so mixing them costs nothing. */
+export function sharesWorker(health: TtsHealth): boolean {
+  const en = health.engines.en?.worker
+  return en !== undefined && en === health.engines.ja?.worker
+}
+
+/**
+ * Synthesis requests in the order they are made. With one shared model the
+ * paper is generated in reading order, each group of sentences in English and
+ * then Japanese, so both languages become playable from the start. Otherwise
+ * every English clip comes first and then every Japanese clip, so the server
+ * swaps its large models only once.
+ */
+export function planBatches(
+  todo: readonly Wanted[],
+  size: number,
+  interleave: boolean,
+): Wanted[][] {
+  const batches: Wanted[][] = []
+  const chunk = (items: readonly Wanted[]): void => {
+    for (let start = 0; start < items.length; start += size)
+      batches.push(items.slice(start, start + size))
+  }
+  if (!interleave) {
+    chunk(todo.filter((wanted) => wanted.lang === "en"))
+    chunk(todo.filter((wanted) => wanted.lang === "ja"))
+    return batches
+  }
+  const sentences = [...new Set(todo.map((wanted) => wanted.sentenceId))]
+  for (let start = 0; start < sentences.length; start += size) {
+    const ids = new Set(sentences.slice(start, start + size))
+    for (const lang of ["en", "ja"] as const) {
+      const group = todo.filter((wanted) => wanted.lang === lang && ids.has(wanted.sentenceId))
+      if (group.length > 0) batches.push(group)
+    }
+  }
+  return batches
+}
+
 /**
  * Pre-generates one audio clip per sentence and language through the local TTS
  * server, caches them under `.paper-reader/audio/<paperId>/`, and serves them to
@@ -117,6 +156,17 @@ export class AudioCoordinator {
     }
     this.#unwatch = deps.store.watchLibrary(() => this.#onLibraryChanged())
     void this.health().catch(() => undefined)
+  }
+
+  /** After a restart, continue papers whose translation is done but whose audio is not. */
+  async resume(): Promise<void> {
+    if (!this.#deps.settings.autoGenerate()) return
+    for (const record of this.#deps.store.list()) {
+      if (record.translation.status !== "complete") continue
+      const progress = (await this.detail(record.summary.id)).progress
+      if (progress.ready > 0 && progress.ready < progress.total)
+        await this.generate(record.summary.id)
+    }
   }
 
   dispose(): void {
@@ -336,22 +386,22 @@ export class AudioCoordinator {
     const health = await this.health()
     if (!health.ok)
       throw new TtsUnavailableError(health.error ?? `The TTS server at ${health.url} is not ready.`)
-    for (const lang of ["en", "ja"] as const) {
-      job.phase = lang
-      this.#emit(paperId)
-      // Re-read the record each phase: translations may have arrived meanwhile.
-      const record = this.#deps.store.get(paperId)
-      if (record === undefined) return
-      const manifest = await this.#manifest(paperId)
-      const todo = wantedClips(record).filter(
-        (wanted) =>
-          wanted.lang === lang &&
-          !this.#valid(manifest.clips[slot(wanted.sentenceId, lang)], wanted),
-      )
-      const size = Math.max(1, this.#deps.settings.batchSize())
-      for (let start = 0; start < todo.length; start += size) {
+    const size = Math.max(1, this.#deps.settings.batchSize())
+    const record = this.#deps.store.get(paperId)
+    if (record === undefined) return
+    const manifest = await this.#manifest(paperId)
+    const todo = wantedClips(record).filter(
+      (wanted) => !this.#valid(manifest.clips[slot(wanted.sentenceId, wanted.lang)], wanted),
+    )
+    for (const batch of planBatches(todo, size, sharesWorker(health))) {
+      {
+        const lang = batch[0]?.lang
+        if (lang === undefined) continue
         if (signal.aborted || this.#disposed) return
-        const batch = todo.slice(start, start + size)
+        if (job.phase !== lang) {
+          job.phase = lang
+          this.#emit(paperId)
+        }
         let results: Awaited<ReturnType<TtsPort["synthesize"]>>
         try {
           results = await this.#deps.tts.synthesize(

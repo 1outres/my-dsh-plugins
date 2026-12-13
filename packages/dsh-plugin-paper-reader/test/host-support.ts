@@ -234,6 +234,7 @@ export class FakeTts implements TtsPort {
   readonly concats: { inputs: readonly string[]; output: string }[] = []
   healthy = true
   engines = { en: "drama3", ja: "drama3-japanese" }
+  worker: { en?: string; ja?: string } = {}
   fail: (item: SynthesisRequestItem, lang: AudioLang) => string | null = () => null
 
   async health(): Promise<TtsHealth> {
@@ -241,8 +242,8 @@ export class FakeTts implements TtsPort {
       ok: this.healthy,
       url: "http://tts.test",
       engines: {
-        en: { id: this.engines.en, voice: "narrator", loaded: false },
-        ja: { id: this.engines.ja, voice: "narrator", loaded: false },
+        en: { id: this.engines.en, voice: "narrator", loaded: false, worker: this.worker.en },
+        ja: { id: this.engines.ja, voice: "narrator", loaded: false, worker: this.worker.ja },
       },
       error: this.healthy ? null : "connection refused",
     }

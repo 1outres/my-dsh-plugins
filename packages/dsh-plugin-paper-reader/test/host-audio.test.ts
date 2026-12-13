@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
-import { AudioCoordinator, wantedClips } from "../src/host/audio/coordinator"
+import { AudioCoordinator, planBatches, wantedClips } from "../src/host/audio/coordinator"
 import { speechText } from "../src/host/audio/speech-text"
 import type { AudioDetail } from "../src/shared/audio"
 import {
@@ -146,6 +146,60 @@ describe("AudioCoordinator", () => {
       ["a1", "a2"],
       ["a2"],
     ])
+  })
+
+  it("generates both languages in reading order when one model speaks both", async () => {
+    const { tts, audio } = await setup()
+    tts.worker = { en: "shared", ja: "shared" }
+    await audio.generate("paper-1")
+    await settled(audio, "paper-1")
+    // batch size 8 covers both sentences: English for a1 and a2, then Japanese for a1.
+    expect(
+      tts.calls.map((call) => `${call.lang}:${call.items.map((item) => item.id).join(",")}`),
+    ).toEqual(["en:a1,a2", "ja:a1"])
+  })
+
+  it("plans interleaved batches sentence group by sentence group", async () => {
+    const wanted = (id: string, lang: "en" | "ja") => ({
+      sentenceId: id,
+      sectionId: "s",
+      lang,
+      text: id,
+      key: id + lang,
+    })
+    const todo = [
+      wanted("a", "en"),
+      wanted("a", "ja"),
+      wanted("b", "en"),
+      wanted("b", "ja"),
+      wanted("c", "en"),
+    ]
+    const ids = (batches: ReturnType<typeof planBatches>) =>
+      batches.map((batch) => batch.map((item) => `${item.sentenceId}${item.lang}`).join(","))
+    expect(ids(planBatches(todo, 2, true))).toEqual(["aen,ben", "aja,bja", "cen"])
+    expect(ids(planBatches(todo, 2, false))).toEqual(["aen,ben", "cen", "aja,bja"])
+  })
+
+  it("resumes a partly generated paper after a restart", async () => {
+    const { tts, audio, store, dir } = await setup()
+    tts.fail = (_item, lang) => (lang === "ja" ? "stopped" : null)
+    await audio.generate("paper-1")
+    await settled(audio, "paper-1")
+    await store.update("paper-1", (record) => ({
+      ...record,
+      translation: { ...record.translation, status: "complete" },
+    }))
+    audio.dispose()
+    tts.fail = () => null
+    const again = new AudioCoordinator({
+      store,
+      root: dir,
+      tts,
+      settings: { batchSize: () => 8, autoGenerate: () => true, gapMs: 300 },
+    })
+    cleanups.push(async () => again.dispose())
+    await again.resume()
+    expect((await settled(again, "paper-1")).progress.status).toBe("complete")
   })
 
   it("records failed clips and retries them on the next generation", async () => {

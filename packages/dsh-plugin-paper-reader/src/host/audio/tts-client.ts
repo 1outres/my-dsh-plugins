@@ -43,6 +43,7 @@ function engineInfo(value: unknown): TtsEngineInfo | null {
         id: record.id,
         voice: typeof record.voice === "string" ? record.voice : "default",
         loaded: record.loaded === true,
+        ...(typeof record.worker === "string" ? { worker: record.worker } : {}),
       }
     : null
 }

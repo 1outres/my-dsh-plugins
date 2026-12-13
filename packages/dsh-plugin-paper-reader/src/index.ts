@@ -103,4 +103,5 @@ export async function apply(ctx: Context, config: PaperReaderConfig): Promise<vo
 
   await timers.resume()
   void translation.resume()
+  void audio.resume().catch(() => undefined)
 }

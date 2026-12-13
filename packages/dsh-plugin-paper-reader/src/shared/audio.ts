@@ -51,6 +51,8 @@ export interface TtsEngineInfo {
   readonly id: string
   readonly voice: string
   readonly loaded: boolean
+  /** Engines with the same worker share one loaded model. */
+  readonly worker?: string
 }
 
 export interface TtsHealth {
