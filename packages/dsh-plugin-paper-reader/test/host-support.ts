@@ -221,10 +221,11 @@ export function makePdf(
 
 import { createPaperReaderApi } from "../src/host/api"
 import { AudioCoordinator } from "../src/host/audio/coordinator"
-import type {
-  SynthesisRequestItem,
-  SynthesisResultItem,
-  TtsPort,
+import {
+  type SynthesisRequestItem,
+  type SynthesisResultItem,
+  type TtsPort,
+  TtsUnavailableError,
 } from "../src/host/audio/tts-client"
 import type { AudioLang, TtsHealth } from "../src/shared/audio"
 
@@ -236,6 +237,8 @@ export class FakeTts implements TtsPort {
   engines = { en: "drama3", ja: "drama3-japanese" }
   worker: { en?: string; ja?: string } = {}
   fail: (item: SynthesisRequestItem, lang: AudioLang) => string | null = () => null
+  /** Synthesis calls that fail as if the server were down. */
+  downFor = 0
 
   async health(): Promise<TtsHealth> {
     return {
@@ -253,6 +256,10 @@ export class FakeTts implements TtsPort {
     lang: AudioLang,
     items: readonly SynthesisRequestItem[],
   ): Promise<readonly SynthesisResultItem[]> {
+    if (this.downFor > 0) {
+      this.downFor--
+      throw new TtsUnavailableError("fetch failed")
+    }
     this.calls.push({ lang, items })
     return items.map((item) => {
       const error = this.fail(item, lang)

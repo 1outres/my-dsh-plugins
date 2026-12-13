@@ -28,6 +28,7 @@ function statusText(detail: AudioDetail | null, t: Translate): string {
   const { progress } = detail
   switch (progress.status) {
     case "running":
+      if (progress.error !== null) return t("audioWaitingServer", { message: progress.error })
       return t("audioRunning", {
         phase: progress.phase === "ja" ? t("audioJapanese") : t("audioEnglish"),
       })

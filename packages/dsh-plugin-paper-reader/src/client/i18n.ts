@@ -130,6 +130,7 @@ export const en = {
   audioEnglish: "English",
   audioJapanese: "Japanese",
   audioPlayer: "Read aloud",
+  audioWaitingServer: "Waiting for the TTS server: {message}",
 } as const
 
 export const ja: Record<keyof typeof en, string> = {
@@ -264,4 +265,5 @@ export const ja: Record<keyof typeof en, string> = {
   audioEnglish: "英語",
   audioJapanese: "日本語",
   audioPlayer: "読み上げ",
+  audioWaitingServer: "音声サーバーの再起動を待っています: {message}",
 }

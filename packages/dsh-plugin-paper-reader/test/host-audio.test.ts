@@ -53,7 +53,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup()
 })
 
-async function setup(options: { autoGenerate?: boolean } = {}) {
+async function setup(options: { autoGenerate?: boolean; maxRetries?: number } = {}) {
   const dir = await tempDir()
   cleanups.push(dir.cleanup)
   const clock = new FakeClock()
@@ -76,7 +76,13 @@ async function setup(options: { autoGenerate?: boolean } = {}) {
     store,
     root: dir.path,
     tts,
-    settings: { batchSize: () => 8, autoGenerate: () => options.autoGenerate ?? false, gapMs: 300 },
+    settings: {
+      batchSize: () => 8,
+      autoGenerate: () => options.autoGenerate ?? false,
+      gapMs: 300,
+      retryDelayMs: 1,
+      maxUnavailableRetries: options.maxRetries ?? 5,
+    },
   })
   cleanups.push(async () => audio.dispose())
   return { dir: dir.path, store, tts, audio, record }
@@ -213,6 +219,23 @@ describe("AudioCoordinator", () => {
     await audio.generate("paper-1")
     detail = await settled(audio, "paper-1")
     expect(detail.progress).toMatchObject({ status: "complete", failed: 0 })
+  })
+
+  it("waits for a crashed server to come back and continues", async () => {
+    const { tts, audio } = await setup()
+    tts.downFor = 3
+    await audio.generate("paper-1")
+    const detail = await settled(audio, "paper-1")
+    expect(detail.progress).toMatchObject({ status: "complete", ready: 3, error: null })
+  })
+
+  it("stops with an error when the server stays down", async () => {
+    const { tts, audio } = await setup({ maxRetries: 2 })
+    tts.downFor = 100
+    await audio.generate("paper-1")
+    const detail = await settled(audio, "paper-1")
+    expect(detail.progress.status).toBe("error")
+    expect(detail.progress.error).toContain("fetch failed")
   })
 
   it("reports an unavailable server as an error without marking clips failed", async () => {

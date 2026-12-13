@@ -51,6 +51,24 @@ export interface AudioSettings {
   readonly batchSize: () => number
   readonly autoGenerate: () => boolean
   readonly gapMs: number
+  /** Wait between attempts while the TTS server is down (it restarts and reloads its model). */
+  readonly retryDelayMs?: number
+  /** Attempts before generation stops with an error; about 15 minutes at the default delay. */
+  readonly maxUnavailableRetries?: number
+}
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms)
+    signal.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer)
+        resolve()
+      },
+      { once: true },
+    )
+  })
 }
 
 export interface AudioDeps {
@@ -383,9 +401,29 @@ export class AudioCoordinator {
 
   async #run(paperId: PaperId, job: Job): Promise<void> {
     const signal = job.controller.signal
-    const health = await this.health()
-    if (!health.ok)
-      throw new TtsUnavailableError(health.error ?? `The TTS server at ${health.url} is not ready.`)
+    const delay = this.#deps.settings.retryDelayMs ?? 30_000
+    const maxRetries = this.#deps.settings.maxUnavailableRetries ?? 30
+    let unavailable = 0
+    // The server may be restarting after a crash: wait for it instead of giving up at once.
+    const waitForServer = async (error: unknown): Promise<void> => {
+      unavailable++
+      if (unavailable > maxRetries) throw error
+      this.#errors.set(
+        paperId,
+        `${error instanceof Error ? error.message : String(error)} (retrying ${unavailable}/${maxRetries})`,
+      )
+      this.#emit(paperId)
+      await sleep(delay, signal)
+    }
+    let health = await this.health()
+    while (!health.ok) {
+      await waitForServer(
+        new TtsUnavailableError(health.error ?? `The TTS server at ${health.url} is not ready.`),
+      )
+      if (signal.aborted || this.#disposed) return
+      health = await this.health()
+    }
+    this.#errors.delete(paperId)
     const size = Math.max(1, this.#deps.settings.batchSize())
     const record = this.#deps.store.get(paperId)
     if (record === undefined) return
@@ -404,11 +442,24 @@ export class AudioCoordinator {
         }
         let results: Awaited<ReturnType<TtsPort["synthesize"]>>
         try {
-          results = await this.#deps.tts.synthesize(
-            lang,
-            batch.map((wanted) => ({ id: wanted.sentenceId, text: wanted.text })),
-            signal,
-          )
+          for (;;) {
+            try {
+              results = await this.#deps.tts.synthesize(
+                lang,
+                batch.map((wanted) => ({ id: wanted.sentenceId, text: wanted.text })),
+                signal,
+              )
+              break
+            } catch (error) {
+              if (signal.aborted || !(error instanceof TtsUnavailableError)) throw error
+              await waitForServer(error)
+              if (signal.aborted || this.#disposed) return
+            }
+          }
+          if (unavailable > 0) {
+            unavailable = 0
+            this.#errors.delete(paperId)
+          }
         } catch (error) {
           if (signal.aborted) return
           if (error instanceof TtsUnavailableError) throw error
