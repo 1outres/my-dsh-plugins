@@ -4,7 +4,7 @@ import type { Translate } from "./types"
 
 export function ConsultDialog(props: {
   readonly quote: ConsultQuote
-  readonly onSend: (question: string) => Promise<void>
+  readonly onSend: (question: string, mode: "send" | "draft") => Promise<void>
   readonly onClose: () => void
   readonly t: Translate
 }) {
@@ -15,11 +15,11 @@ export function ConsultDialog(props: {
   const input = useRef<HTMLTextAreaElement | null>(null)
   useEffect(() => input.current?.focus(), [])
 
-  const send = async (): Promise<void> => {
+  const send = async (mode: "send" | "draft" = "send"): Promise<void> => {
     setSending(true)
     setError(null)
     try {
-      await props.onSend(question)
+      await props.onSend(question, mode)
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure))
       setSending(false)
@@ -62,6 +62,15 @@ export function ConsultDialog(props: {
       <div className="pr-consult-actions">
         <button type="button" className="pr-secondary" disabled={sending} onClick={props.onClose}>
           {t("consultCancel")}
+        </button>
+        <button
+          type="button"
+          className="pr-secondary"
+          disabled={sending}
+          title={t("consultDraftHint")}
+          onClick={() => void send("draft")}
+        >
+          {t("consultDraft")}
         </button>
         <button type="button" className="pr-primary" disabled={sending} onClick={() => void send()}>
           {sending ? t("consultSending") : t("consultSend")}

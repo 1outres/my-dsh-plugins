@@ -1,7 +1,7 @@
 import { PAPER_READER_NAMESPACE, PAPER_READER_PANEL_ID } from "../shared/remote"
 import { PAPER_READER_TOOL } from "../shared/tool"
 import { createPaperReaderBridge } from "./bridge"
-import { type ConsultServices, sendConsultation } from "./consult"
+import { type ConsultServices, openConsultation, sendConsultation } from "./consult"
 import { createPaperReaderController } from "./controller"
 import { en, ja } from "./i18n"
 import { PaperReaderIcon } from "./PaperReaderIcon"
@@ -64,6 +64,42 @@ export function apply(ctx: ClientContext): void {
     subscribe: (listener) => ctx.locale.subscribe(listener),
   }
 
+  type ConversationService = {
+    input: {
+      requestDraftInitialization(
+        binding: unknown,
+        options: { prompt: string; whenDraftExists: "append" },
+      ): string
+    }
+  }
+  const consultServices = (): ConsultServices => {
+    const sessions = ctx.get("sessions") as ConsultServices["sessions"] | undefined
+    const uiWorkspace = ctx.get("uiWorkspace") as { openSession(id: string): void } | undefined
+    const remoteSession = ctx.get("remote.session") as
+      | { selectModel: ConsultServices["selectModel"] }
+      | undefined
+    if (sessions === undefined || uiWorkspace === undefined || remoteSession === undefined) {
+      throw new Error("The session services are not available in this page.")
+    }
+    return {
+      sessions,
+      selectModel: (request) => remoteSession.selectModel(request),
+      prepareDraft: (binding, text) => {
+        const scoped = (binding as { ctx?: { get(name: string): unknown } }).ctx
+        const conversation = (scoped?.get("conversation") ?? ctx.get("conversation")) as
+          | ConversationService
+          | undefined
+        return (
+          conversation?.input.requestDraftInitialization(binding, {
+            prompt: text,
+            whenDraftExists: "append",
+          }) === "applied"
+        )
+      },
+      openSession: (sessionId) => uiWorkspace.openSession(sessionId),
+    }
+  }
+
   const page: PaperReaderPageInjected = {
     bridge,
     library: controller.library,
@@ -75,24 +111,11 @@ export function apply(ctx: ClientContext): void {
     preferences: controller.preferences,
     locale,
     t,
-    consult: async (input) => {
-      const sessions = ctx.get("sessions") as ConsultServices["sessions"] | undefined
-      const uiWorkspace = ctx.get("uiWorkspace") as { openSession(id: string): void } | undefined
-      const remoteSession = ctx.get("remote.session") as
-        | { selectModel: ConsultServices["selectModel"] }
-        | undefined
-      if (sessions === undefined || uiWorkspace === undefined || remoteSession === undefined) {
-        throw new Error("The session services are not available in this page.")
-      }
-      await sendConsultation(
-        bridge,
-        {
-          sessions,
-          selectModel: (request) => remoteSession.selectModel(request),
-          openSession: (sessionId) => uiWorkspace.openSession(sessionId),
-        },
-        input,
-      )
+    consult: async (input, mode) => {
+      await sendConsultation(bridge, consultServices(), input, mode)
+    },
+    openConsult: async (paperId) => {
+      await openConsultation(bridge, consultServices(), paperId)
     },
   }
 

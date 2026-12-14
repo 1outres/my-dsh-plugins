@@ -80,14 +80,7 @@ export interface ConsultServices {
       id: string,
       options: { source: string },
     ): {
-      readonly ready: Promise<{
-        readonly session: {
-          prompt(
-            content: { type: "text"; text: string }[],
-            mode: "queue" | "steer",
-          ): Promise<{ ok: boolean; error?: { message: string } }>
-        }
-      }>
+      readonly ready: Promise<ConsultBinding>
       release(): void
     }
   }
@@ -97,21 +90,25 @@ export interface ConsultServices {
     model: string
     reasoningEffort?: string
   }) => Promise<{ ok: boolean; error?: { message: string } }>
+  /** Put text into a retained Session's composer draft before it is shown; false when refused. */
+  readonly prepareDraft?: (binding: ConsultBinding, text: string) => boolean
   readonly openSession: (sessionId: string) => void
 }
 
+export interface ConsultBinding {
+  readonly session: {
+    prompt(
+      content: { type: "text"; text: string }[],
+      mode: "queue" | "steer",
+    ): Promise<{ ok: boolean; error?: { message: string } }>
+  }
+}
+
+type Outcome<T> = { status: "ok"; value: T } | { status: "error"; error: { message: string } }
+
 export interface ConsultBridge {
-  consultTarget(
-    paperId: string,
-  ): Promise<
-    { status: "ok"; value: ConsultTarget } | { status: "error"; error: { message: string } }
-  >
-  setConsultSession(
-    paperId: string,
-    sessionId: string,
-  ): Promise<
-    { status: "ok"; value: ConsultTarget } | { status: "error"; error: { message: string } }
-  >
+  consultTarget(paperId: string): Promise<Outcome<ConsultTarget>>
+  setConsultSession(paperId: string, sessionId: string): Promise<Outcome<ConsultTarget>>
 }
 
 /** Whether a listed Session runs the wanted preset. */
@@ -121,48 +118,81 @@ export function runsPreset(services: ConsultServices, sessionId: string, preset:
 }
 
 /**
- * Send one consultation: to the paper's Session when it runs the consultation
- * preset, otherwise to a new Session with that preset and model, which then
- * becomes the paper's consultation Session. Opens the Session afterwards.
+ * The paper's consultation Session: the Session that opened the paper when it
+ * runs the consultation preset, otherwise a new Session with that preset and
+ * model, which then becomes the paper's consultation Session.
+ */
+export async function consultSession(
+  bridge: ConsultBridge,
+  services: ConsultServices,
+  paperId: string,
+): Promise<{ sessionId: string; created: boolean }> {
+  const target = await bridge.consultTarget(paperId)
+  if (target.status === "error") throw new Error(target.error.message)
+  const known = target.value.sessionId
+  if (known !== null && runsPreset(services, known, target.value.preset)) {
+    return { sessionId: known, created: false }
+  }
+  const sessionId = await services.sessions.create({
+    cwd: target.value.cwd,
+    agentPreset: target.value.preset,
+  })
+  const selected = await services.selectModel({
+    sessionId,
+    provider: target.value.provider,
+    model: target.value.model,
+    ...(target.value.reasoningEffort === null
+      ? {}
+      : { reasoningEffort: target.value.reasoningEffort }),
+  })
+  if (!selected.ok) throw new Error(selected.error?.message ?? "Could not select the model.")
+  const saved = await bridge.setConsultSession(paperId, sessionId)
+  if (saved.status === "error") throw new Error(saved.error.message)
+  return { sessionId, created: true }
+}
+
+/** Open the paper's consultation Session without writing anything. */
+export async function openConsultation(
+  bridge: ConsultBridge,
+  services: ConsultServices,
+  paperId: string,
+): Promise<{ sessionId: string; created: boolean }> {
+  const found = await consultSession(bridge, services, paperId)
+  services.openSession(found.sessionId)
+  return found
+}
+
+/**
+ * Consult about a passage: `send` posts the message at once; `draft` puts it in
+ * the Session's composer unsent, to edit there. Opens the Session afterwards.
  */
 export async function sendConsultation(
   bridge: ConsultBridge,
   services: ConsultServices,
   input: ConsultPromptInput,
+  mode: "send" | "draft" = "send",
 ): Promise<{ sessionId: string; created: boolean }> {
-  const target = await bridge.consultTarget(input.paperId)
-  if (target.status === "error") throw new Error(target.error.message)
-  let sessionId = target.value.sessionId
-  let created = false
-  if (sessionId === null || !runsPreset(services, sessionId, target.value.preset)) {
-    sessionId = await services.sessions.create({
-      cwd: target.value.cwd,
-      agentPreset: target.value.preset,
-    })
-    created = true
-    const selected = await services.selectModel({
-      sessionId,
-      provider: target.value.provider,
-      model: target.value.model,
-      ...(target.value.reasoningEffort === null
-        ? {}
-        : { reasoningEffort: target.value.reasoningEffort }),
-    })
-    if (!selected.ok) throw new Error(selected.error?.message ?? "Could not select the model.")
-    const saved = await bridge.setConsultSession(input.paperId, sessionId)
-    if (saved.status === "error") throw new Error(saved.error.message)
-  }
-  const reference = services.sessions.retain(sessionId, { source: "paper-reader-consult" })
+  const found = await consultSession(bridge, services, input.paperId)
+  const reference = services.sessions.retain(found.sessionId, { source: "paper-reader-consult" })
+  let release = true
   try {
     const binding = await reference.ready
-    const sent = await binding.session.prompt(
-      [{ type: "text", text: consultPrompt(input) }],
-      "queue",
-    )
-    if (!sent.ok) throw new Error(sent.error?.message ?? "The session did not accept the message.")
+    const text = consultPrompt(input)
+    if (mode === "draft") {
+      if (services.prepareDraft === undefined || !services.prepareDraft(binding, text)) {
+        throw new Error("The session's input box did not accept the text.")
+      }
+      // Keep the Session retained until navigation has picked up the draft.
+      release = false
+      setTimeout(() => reference.release(), 10_000)
+    } else {
+      const sent = await binding.session.prompt([{ type: "text", text }], "queue")
+      if (!sent.ok)
+        throw new Error(sent.error?.message ?? "The session did not accept the message.")
+    }
   } finally {
-    reference.release()
+    if (release) reference.release()
   }
-  services.openSession(sessionId)
-  return { sessionId, created }
+  services.openSession(found.sessionId)
+  return found
 }

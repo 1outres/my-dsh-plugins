@@ -34,12 +34,12 @@ export interface PaperReaderPageInjected {
   readonly locale: SnapshotStore<string>
   readonly t: Translate
   /** Sends a consultation and opens its Session; absent when the Session services are unavailable. */
-  readonly consult?: (input: {
-    paperId: string
-    title: string
-    quote: ConsultQuote
-    question: string
-  }) => Promise<void>
+  readonly consult?: (
+    input: { paperId: string; title: string; quote: ConsultQuote; question: string },
+    mode: "send" | "draft",
+  ) => Promise<void>
+  /** Opens (creating when needed) the paper's consultation Session without writing to it. */
+  readonly openConsult?: (paperId: string) => Promise<void>
 }
 
 type PageNotice =
@@ -187,6 +187,26 @@ export function PaperReaderPage(face: PaperReaderPageInjected) {
                   >
                     {exporting ? t("exporting") : t("exportMarkdown")}
                   </button>
+                  {face.openConsult !== undefined && (
+                    <button
+                      type="button"
+                      className="pr-secondary"
+                      title={t("consultOpenHint")}
+                      onClick={() => {
+                        setNotice(null)
+                        face.openConsult?.(detail.summary.id).catch((error: unknown) =>
+                          setNotice({
+                            kind: "error",
+                            text: t("consultFailed", {
+                              message: error instanceof Error ? error.message : String(error),
+                            }),
+                          }),
+                        )
+                      }}
+                    >
+                      💬 {t("consultOpen")}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="pr-secondary"
@@ -294,13 +314,16 @@ export function PaperReaderPage(face: PaperReaderPageInjected) {
                 quote={consultQuote}
                 t={t}
                 onClose={() => setConsultQuote(null)}
-                onSend={async (question) => {
-                  await face.consult?.({
-                    paperId: detail.summary.id,
-                    title: detail.summary.title,
-                    quote: consultQuote,
-                    question,
-                  })
+                onSend={async (question, mode) => {
+                  await face.consult?.(
+                    {
+                      paperId: detail.summary.id,
+                      title: detail.summary.title,
+                      quote: consultQuote,
+                      question,
+                    },
+                    mode,
+                  )
                   setConsultQuote(null)
                 }}
               />

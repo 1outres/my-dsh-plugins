@@ -3,6 +3,7 @@ import {
   type ConsultQuote,
   type ConsultServices,
   consultPrompt,
+  openConsultation,
   sendConsultation,
 } from "../src/client/consult"
 import type { ConsultTarget } from "../src/shared/consult"
@@ -148,5 +149,40 @@ describe("sendConsultation", () => {
     }
     await expect(sendConsultation(bridge(null), s.value, input)).rejects.toThrow("unknown model")
     expect(s.prompts).toEqual([])
+  })
+
+  it("opens the consultation Session without writing to it", async () => {
+    const s = services({ origin: "freehand" })
+    expect(await openConsultation(bridge("origin"), s.value, "p1")).toEqual({
+      sessionId: "origin",
+      created: false,
+    })
+    expect(s.prompts).toEqual([])
+    expect(s.opened).toEqual(["origin"])
+  })
+
+  it("puts the message in the composer draft instead of sending it", async () => {
+    const s = services({ origin: "freehand" })
+    const drafts: string[] = []
+    s.value = {
+      ...s.value,
+      prepareDraft: (_binding, text) => {
+        drafts.push(text)
+        return true
+      },
+    }
+    await sendConsultation(bridge("origin"), s.value, input, "draft")
+    expect(s.prompts).toEqual([])
+    expect(drafts[0]).toContain("質問: これは何？")
+    expect(s.opened).toEqual(["origin"])
+  })
+
+  it("reports a draft the composer refuses", async () => {
+    const s = services({ origin: "freehand" })
+    s.value = { ...s.value, prepareDraft: () => false }
+    await expect(sendConsultation(bridge("origin"), s.value, input, "draft")).rejects.toThrow(
+      "input box",
+    )
+    expect(s.opened).toEqual([])
   })
 })

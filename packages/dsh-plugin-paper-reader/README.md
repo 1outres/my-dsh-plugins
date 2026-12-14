@@ -81,6 +81,11 @@ to the paper's consultation session, and the page opens that session:
   (`consultProvider`, `consultModel`, `consultReasoningEffort`), which then
   stays the paper's consultation session.
 
+**Send** posts the message at once; **Write in chat** puts it, unsent, in the
+session's input box so you can edit it there. **Consultation chat** in the
+header opens the paper's consultation session (creating it when needed)
+without writing anything.
+
 The agent can read more of the paper with the tool's `read_section` action,
 which returns one section's sentences with their translations. Answers stay in
 the session; the bilingual body is never changed.
