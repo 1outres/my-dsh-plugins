@@ -253,6 +253,7 @@ export function fakeBridge(overrides: Partial<PaperReaderBridge> = {}): FakeBrid
     ttsHealth: unused,
     consultTarget: unused,
     setConsultSession: unused,
+    figureImage: unused,
     watchAudio(paperId, onDetail, onError) {
       const watch = { paperId, emit: onDetail, error: onError, stopped: false }
       audioWatches.push(watch)

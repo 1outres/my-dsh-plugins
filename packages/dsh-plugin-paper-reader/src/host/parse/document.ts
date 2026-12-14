@@ -37,6 +37,20 @@ export type SourceBlock =
 export interface SourceDocument {
   readonly metadata: DocumentMetadata
   readonly blocks: readonly SourceBlock[]
+  /** Figure and table images found in the source, matched to their captions by label. */
+  readonly figures?: readonly SourceFigure[]
+  /** Figure images of an HTML source still to download: absolute URLs with their caption label. */
+  readonly figureRefs?: readonly { readonly label: string; readonly url: string }[]
+}
+
+/** A figure or table image of the source; `label` ("Figure 3", "Table 1") matches its caption. */
+export interface SourceFigure {
+  readonly label: string
+  readonly kind: "figure" | "table"
+  readonly data: Uint8Array
+  readonly mime: "image/png" | "image/jpeg" | "image/gif" | "image/svg+xml" | "image/webp"
+  readonly width: number | null
+  readonly height: number | null
 }
 
 export type ClassificationFallback = (

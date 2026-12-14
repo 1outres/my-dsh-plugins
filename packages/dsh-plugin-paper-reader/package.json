@@ -67,6 +67,7 @@
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "~3.20.0",
+    "@napi-rs/canvas": "0.1.100",
     "cheerio": "1.2.0",
     "pdfjs-dist": "5.4.624",
     "zod": "4.6.6"

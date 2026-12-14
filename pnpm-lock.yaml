@@ -479,6 +479,9 @@ importers:
       '@deepseek-ai/schemastery':
         specifier: ~3.20.0
         version: 3.20.0
+      '@napi-rs/canvas':
+        specifier: 0.1.100
+        version: 0.1.100
       cheerio:
         specifier: 1.2.0
         version: 1.2.0
@@ -3572,7 +3575,6 @@ snapshots:
       '@napi-rs/canvas-linux-x64-musl': 0.1.100
       '@napi-rs/canvas-win32-arm64-msvc': 0.1.100
       '@napi-rs/canvas-win32-x64-msvc': 0.1.100
-    optional: true
 
   '@oxc-project/types@0.156.0': {}
 

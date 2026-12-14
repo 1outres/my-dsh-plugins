@@ -57,5 +57,6 @@ export const PAPER_READER_CONTRIBUTION = {
     descriptor("ttsHealth"),
     descriptor("consultTarget", [parameter("paperId")]),
     descriptor("setConsultSession", [parameter("paperId"), parameter("sessionId")]),
+    descriptor("figureImage", [parameter("paperId"), parameter("figureId")]),
   ],
 }

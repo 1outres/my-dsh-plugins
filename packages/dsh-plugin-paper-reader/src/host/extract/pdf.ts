@@ -2,6 +2,8 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs"
 import { fail } from "../errors"
 import type { SourceBlock, SourceDocument } from "../parse/document"
 import { cleanInline, dehyphenateWraps, normalizeLineKey, removeRunningHeaders } from "./normalize"
+import { type FigureRegion, findFigureRegions } from "./pdf-figures"
+import { renderFigureRegions } from "./pdf-render"
 
 /** One positioned PDF.js text item with a top-origin y coordinate. */
 export interface PdfTextItem {
@@ -96,7 +98,28 @@ export async function extractPdf(data: Uint8Array): Promise<SourceDocument> {
       page.cleanup()
     }
     const info = await document.getMetadata().catch(() => ({ info: {} as Record<string, unknown> }))
-    return layoutDocument(pages, (info.info ?? {}) as Record<string, unknown>, stamp)
+    const regions: FigureRegion[] = []
+    const laid = layoutDocument(pages, (info.info ?? {}) as Record<string, unknown>, stamp, regions)
+    let figures: Awaited<ReturnType<typeof renderFigureRegions>> = []
+    try {
+      figures = await renderFigureRegions(
+        document as unknown as Parameters<typeof renderFigureRegions>[0],
+        regions,
+      )
+    } catch {
+      // Figures are optional: a page that cannot be rendered still leaves the text.
+    }
+    return {
+      ...laid,
+      figures: figures.map((figure) => ({
+        label: figure.label,
+        kind: figure.kind,
+        data: figure.png,
+        mime: "image/png" as const,
+        width: figure.width,
+        height: figure.height,
+      })),
+    }
   } finally {
     await document.destroy()
   }
@@ -107,11 +130,19 @@ export function layoutDocument(
   pages: readonly PdfPage[],
   info: Readonly<Record<string, unknown>> = {},
   stamp = "",
+  regions: FigureRegion[] = [],
 ): SourceDocument {
-  const pageLines = pages.map(pageToLines)
-  const all = pageLines.flat()
+  const rawLines = pages.map(pageToLines)
   const bodySize =
-    Number(weightedMode(all.map((line) => [round(line.size), line.text.length]))) || 10
+    Number(weightedMode(rawLines.flat().map((line) => [round(line.size), line.text.length]))) || 10
+  // Text inside figures and tables (axis labels, cells) is not body text.
+  const pageLines = rawLines.map((lines, pageIndex) => {
+    const page = pages[pageIndex] as PdfPage
+    const found = findFigureRegions(page, lines, pageIndex, bodySize)
+    regions.push(...found.regions)
+    return lines.filter((line) => !found.inside.has(line))
+  })
+  const all = pageLines.flat()
   const bodyFont = weightedMode(all.map((line) => [line.font, line.text.length]))
 
   const kept = removeRunningHeaders(
@@ -215,7 +246,7 @@ export function layoutDocument(
   }
 }
 
-function pageToLines(page: PdfPage): PdfLine[] {
+export function pageToLines(page: PdfPage): PdfLine[] {
   const items = page.items.filter((item) => item.text.trim() !== "")
   if (items.length === 0) return []
   const middle = page.width / 2

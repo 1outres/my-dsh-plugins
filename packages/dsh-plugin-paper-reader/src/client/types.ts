@@ -10,6 +10,7 @@ import type {
 } from "../shared/audio"
 import type { ConsultTarget } from "../shared/consult"
 import type {
+  FigureImage,
   LibrarySnapshot,
   MarkdownExport,
   OpenPaperInput,
@@ -93,6 +94,10 @@ export interface PaperReaderRemote {
   ): Promise<RemoteResult<PaperReaderOutcome<Mp3Export>>>
   ttsHealth(): Promise<RemoteResult<PaperReaderOutcome<TtsHealth>>>
   consultTarget(paperId: PaperId): Promise<RemoteResult<PaperReaderOutcome<ConsultTarget>>>
+  figureImage(
+    paperId: PaperId,
+    figureId: string,
+  ): Promise<RemoteResult<PaperReaderOutcome<FigureImage>>>
   setConsultSession(
     paperId: PaperId,
     sessionId: string,

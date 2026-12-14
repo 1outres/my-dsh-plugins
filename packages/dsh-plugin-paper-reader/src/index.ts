@@ -12,6 +12,7 @@ import type { Clock } from "./host/contract"
 import { EventBus } from "./host/events"
 import { extractPdf } from "./host/extract/pdf"
 import { enrichFromArxiv, fetchPaper, globalFetchPort, PaperSearch } from "./host/fetch"
+import { backfillFigures } from "./host/figures-backfill"
 import { PaperOpener } from "./host/open"
 import { expandHome } from "./host/paths"
 import { PaperReaderRemoteService } from "./host/remote"
@@ -129,4 +130,5 @@ export async function apply(ctx: Context, config: PaperReaderConfig): Promise<vo
   await timers.resume()
   void translation.resume()
   void audio.resume().catch(() => undefined)
+  void backfillFigures({ store, extractPdf }).catch(() => undefined)
 }

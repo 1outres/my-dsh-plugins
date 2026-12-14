@@ -11,6 +11,7 @@ import type {
 } from "../shared/audio"
 import type { ConsultTarget } from "../shared/consult"
 import type {
+  FigureImage,
   LibrarySnapshot,
   MarkdownExport,
   OpenPaperInput,
@@ -155,6 +156,11 @@ export class PaperReaderRemoteService extends TypertRemoteService implements Pap
   @Remote
   async ttsHealth(): Promise<PaperReaderOutcome<TtsHealth>> {
     return await this[API].ttsHealth()
+  }
+
+  @Remote
+  async figureImage(paperId: PaperId, figureId: string): Promise<PaperReaderOutcome<FigureImage>> {
+    return await this[API].figureImage(paperId, figureId)
   }
 
   @Remote

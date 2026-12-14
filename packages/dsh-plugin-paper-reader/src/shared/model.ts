@@ -76,7 +76,26 @@ export interface CodeBlock {
   readonly language: string | null
 }
 
-export type PaperBlock = SentenceBlock | EquationBlock | CodeBlock
+/** A figure or table image, placed right before its caption sentences. */
+export interface FigureBlock {
+  readonly kind: "figure"
+  readonly id: string
+  /** "Figure 3" or "Table 1", as printed in the caption. */
+  readonly label: string
+  /** File name under `.paper-reader/figures/<paper id>/`. */
+  readonly file: string
+  readonly mime: string
+  readonly width: number | null
+  readonly height: number | null
+}
+
+/** Bytes of a figure image for the panel. */
+export interface FigureImage {
+  readonly mime: string
+  readonly dataBase64: string
+}
+
+export type PaperBlock = SentenceBlock | EquationBlock | CodeBlock | FigureBlock
 
 export interface PaperReference {
   readonly id: ReferenceId

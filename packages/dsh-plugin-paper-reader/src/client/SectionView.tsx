@@ -1,5 +1,6 @@
 import type { PaperReference, PaperSection } from "../shared/model"
 import { type ConsultQuote, sentenceQuote } from "./consult"
+import { FigureView } from "./FigureView"
 import { SentencePair } from "./SentencePair"
 import type { PlayerPosition } from "./state/player"
 import type { SentenceViewMode } from "./state/preferences"
@@ -13,6 +14,7 @@ export function SectionView(props: {
   readonly position?: PlayerPosition | null
   readonly onPlay?: (sentenceId: string) => void
   readonly onConsult?: (quote: ConsultQuote) => void
+  readonly loadFigure?: (figureId: string) => Promise<string>
 }) {
   const { section, references, view, t } = props
   const byId = new Map(references.map((reference) => [reference.id, reference]))
@@ -69,6 +71,9 @@ export function SectionView(props: {
               }
             />
           )
+        }
+        if (block.kind === "figure") {
+          return <FigureView key={block.id} block={block} load={props.loadFigure} t={t} />
         }
         return (
           <figure className={`pr-original-block pr-${block.kind}`} key={block.id}>

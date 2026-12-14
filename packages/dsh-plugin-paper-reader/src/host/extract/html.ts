@@ -2,6 +2,7 @@ import { type CheerioAPI, load } from "cheerio"
 import { fail } from "../errors"
 import type { SourceBlock, SourceDocument } from "../parse/document"
 import { cleanInline, normalizeWhitespace } from "./normalize"
+import { figureLabel } from "./pdf-figures"
 
 /** DOM node type as exposed by cheerio (domhandler is not a direct dependency). */
 type AnyNode = ReturnType<CheerioAPI>[number]
@@ -31,8 +32,9 @@ const BLOCK_SELECTOR = [
 ].join(", ")
 
 /** Extract semantic article blocks from HTML; throws `paywalled` when no full text is present. */
-export function extractHtml(html: string, canonicalUrl?: string): SourceDocument {
+export function extractHtml(html: string, canonicalUrl?: string, pageUrl?: string): SourceDocument {
   const $ = load(html)
+  const figureRefs = readFigureRefs($, pageUrl ?? canonicalUrl)
   const pageTitle = $("title").first().text()
   const metadata = readMetadata($, canonicalUrl)
   $(
@@ -115,10 +117,40 @@ export function extractHtml(html: string, canonicalUrl?: string): SourceDocument
   if (prose < MINIMUM_FULL_TEXT_CHARACTERS || (PAYWALL_TITLE.test(pageTitle) && headings < 3)) {
     fail("paywalled", PAYWALL_MESSAGE)
   }
-  return { metadata, blocks }
+  return { metadata, blocks, figureRefs }
 }
 
 /** Text of an element with inline math as `$LaTeX$` and footnotes optionally removed. */
+/** The first image of each captioned figure, resolved against the page (and its <base>). */
+function readFigureRefs($: CheerioAPI, pageUrl?: string): { label: string; url: string }[] {
+  if (pageUrl === undefined) return []
+  let base = pageUrl
+  const baseHref = $("base[href]").first().attr("href")
+  try {
+    if (baseHref !== undefined) base = new URL(baseHref, pageUrl).href
+  } catch {
+    // Keep the page URL.
+  }
+  const refs: { label: string; url: string }[] = []
+  const seen = new Set<string>()
+  $("figure").each((_index, element) => {
+    const $figure = $(element)
+    const caption = cleanInline($figure.children("figcaption").first().text())
+    const found = figureLabel(caption)
+    const src = $figure.find("img[src]").first().attr("src")
+    if (found === null || src === undefined || seen.has(found.label)) return
+    try {
+      const url = new URL(src, base)
+      if (url.protocol !== "https:" && url.protocol !== "http:") return
+      seen.add(found.label)
+      refs.push({ label: found.label, url: url.href })
+    } catch {
+      // Skip an unusable image URL.
+    }
+  })
+  return refs
+}
+
 function inlineText($: CheerioAPI, element: AnyNode, dropNotes = false): string {
   const clone = $(element).clone()
   if (dropNotes) clone.find(".ltx_note").remove()

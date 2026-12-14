@@ -110,6 +110,7 @@ export function ReaderView(props: {
   readonly position?: PlayerPosition | null
   readonly onPlay?: (sentenceId: string) => void
   readonly onConsult?: (quote: ConsultQuote) => void
+  readonly loadFigure?: (figureId: string) => Promise<string>
 }) {
   const { detail, sections, sectionState, t, position } = props
   const bodyRef = useRef<HTMLDivElement | null>(null)
@@ -221,6 +222,7 @@ export function ReaderView(props: {
             position={position}
             onPlay={props.onPlay}
             onConsult={props.onConsult}
+            loadFigure={props.loadFigure}
           />
         ) : (
           <p className="pr-muted pr-empty" aria-busy="true">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import type { PaperDetail, PaperId } from "../shared/model"
 import { AudioPlayer, type PlayRequest } from "./AudioPlayer"
 import type { PaperReaderBridge } from "./bridge"
@@ -67,6 +67,39 @@ export function PaperReaderPage(face: PaperReaderPageInjected) {
   const [position, setPosition] = useState<PlayerPosition | null>(null)
   const [playRequest, setPlayRequest] = useState<PlayRequest | null>(null)
   const [consultQuote, setConsultQuote] = useState<ConsultQuote | null>(null)
+  const figurePaperId = paper.detail?.summary.id ?? null
+  // Figure images as object URLs, one load per figure while the paper is open.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new cache for each opened paper
+  const figureCache = useMemo(() => new Map<string, Promise<string>>(), [figurePaperId])
+  useEffect(
+    () => () => {
+      for (const pending of figureCache.values()) {
+        void pending.then(
+          (url) => URL.revokeObjectURL(url),
+          () => undefined,
+        )
+      }
+    },
+    [figureCache],
+  )
+  const loadFigure = useCallback(
+    (figureId: string): Promise<string> => {
+      const cached = figureCache.get(figureId)
+      if (cached !== undefined) return cached
+      if (figurePaperId === null) return Promise.reject(new Error("No paper is open."))
+      const pending = bridge.figureImage(figurePaperId, figureId).then((result) => {
+        if (result.status === "error") throw new Error(result.error.message)
+        const binary = atob(result.value.dataBase64)
+        const bytes = new Uint8Array(binary.length)
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+        return URL.createObjectURL(new Blob([bytes], { type: result.value.mime }))
+      })
+      pending.catch(() => figureCache.delete(figureId))
+      figureCache.set(figureId, pending)
+      return pending
+    },
+    [bridge, figureCache, figurePaperId],
+  )
   const playFrom = useCallback(
     (sentenceId: string) =>
       setPlayRequest((previous) => ({ sentenceId, seq: (previous?.seq ?? 0) + 1 })),
@@ -254,6 +287,7 @@ export function PaperReaderPage(face: PaperReaderPageInjected) {
               position={position}
               onPlay={playFrom}
               onConsult={face.consult === undefined ? undefined : setConsultQuote}
+              loadFigure={loadFigure}
             />
             {consultQuote !== null && face.consult !== undefined && (
               <ConsultDialog

@@ -43,6 +43,7 @@ export interface PaperStore {
   watchLibrary(listener: () => void): () => void
   watchPaper(id: PaperId, listener: (frame: PaperWatchFrame) => void): () => void
   sourcePath(id: PaperId, extension: "pdf" | "html"): string
+  figureDir(id: PaperId): string
   nextExportPath(record: PaperReaderRecord): Promise<string>
 }
 

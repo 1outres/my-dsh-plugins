@@ -60,6 +60,13 @@ without a text layer are not supported (no OCR).
   reference list. If another tab changed the memo, the panel says so and keeps
   your draft.
 - **Library.** Papers you opened are listed in the panel, to open again.
+- **Figures and tables.** Each figure or table appears as an image right before
+  its caption. From a PDF, the area above a "Figure N:" caption (above or below a
+  "Table N:" caption) up to the nearest body text is rendered and cut out, and
+  the text inside it (axis labels, cells) is left out of the body. From arXiv
+  HTML, the figure's own image is downloaded. Papers opened before this feature
+  get their figures once, from the saved PDF, on the next start; their text and
+  translations stay as they are.
 
 ## Asking about a passage
 

@@ -42,6 +42,7 @@ const EXPECTED_PARAMETERS: Record<string, readonly string[]> = {
   ttsHealth: [],
   consultTarget: ["paperId"],
   setConsultSession: ["paperId", "sessionId"],
+  figureImage: ["paperId", "figureId"],
 }
 
 describe("Remote contribution", () => {

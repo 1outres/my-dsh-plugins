@@ -1,4 +1,7 @@
+import { readFile } from "node:fs/promises"
+import { join } from "node:path"
 import type {
+  FigureImage,
   LibrarySnapshot,
   MarkdownExport,
   OpenPaperInput,
@@ -184,6 +187,22 @@ export class PaperReaderService {
       fail("invalid_input", "Unknown timer action.")
     }
     return await this.#deps.timers.update(paperId, action)
+  }
+
+  async figureImage(paperId: PaperId, figureId: string): Promise<FigureImage> {
+    const record = this.record(paperId)
+    const figure = record.sections
+      .flatMap((section) => section.blocks)
+      .find((block) => block.kind === "figure" && block.id === figureId)
+    if (figure === undefined || figure.kind !== "figure") {
+      fail("section_not_found", "The figure does not exist in this paper.")
+    }
+    try {
+      const data = await readFile(join(this.#deps.store.figureDir(paperId), figure.file))
+      return { mime: figure.mime, dataBase64: data.toString("base64") }
+    } catch {
+      fail("storage_failed", "The figure image is missing.")
+    }
   }
 
   async exportMarkdown(paperId: PaperId): Promise<MarkdownExport> {

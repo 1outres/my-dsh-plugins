@@ -64,6 +64,8 @@ export function sectionText(record: PaperReaderRecord, section: PaperSection): s
   for (const block of section.blocks) {
     if (block.kind === "sentence") {
       lines.push(`EN: ${block.en}`, `JA: ${block.ja ?? "(not translated yet)"}`, "")
+    } else if (block.kind === "figure") {
+      lines.push(`[${block.label}: image shown in the Paper reader]`, "")
     } else {
       lines.push(`[${block.kind}] ${block.text}`, "")
     }

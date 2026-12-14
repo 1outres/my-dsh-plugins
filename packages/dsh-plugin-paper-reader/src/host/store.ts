@@ -46,6 +46,15 @@ const blockSchema = z.discriminatedUnion("kind", [
     format: z.enum(["latex", "text"]),
   }),
   z.object({
+    kind: z.literal("figure"),
+    id: z.string(),
+    label: z.string(),
+    file: z.string().regex(/^[A-Za-z0-9._-]+$/u),
+    mime: z.string(),
+    width: z.number().nullable(),
+    height: z.number().nullable(),
+  }),
+  z.object({
     kind: z.literal("code"),
     id: z.string(),
     text: z.string(),
@@ -256,6 +265,11 @@ export class JsonPaperStore implements PaperStore {
       listeners.delete(listener)
       if (listeners.size === 0) this.#paperListeners.delete(id)
     }
+  }
+
+  /** Directory of a paper's figure images. */
+  figureDir(id: PaperId): string {
+    return join(this.#root, ".paper-reader", "figures", assertSafeId(id))
   }
 
   sourcePath(id: PaperId, extension: "pdf" | "html"): string {

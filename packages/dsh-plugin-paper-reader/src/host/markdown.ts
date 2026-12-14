@@ -37,7 +37,7 @@ function fence(text: string, info: string): string {
   return `${marker}${info}\n${text}\n${marker}`
 }
 
-function block(blockValue: PaperBlock): string {
+function block(blockValue: PaperBlock, paperId: string): string {
   switch (blockValue.kind) {
     case "sentence":
       return blockValue.ja === null
@@ -47,6 +47,9 @@ function block(blockValue: PaperBlock): string {
       return fence(blockValue.text, blockValue.format)
     case "code":
       return fence(blockValue.text, blockValue.language ?? "")
+    case "figure":
+      // Relative to the papers directory, where the Markdown file is written.
+      return `![${blockValue.label}](.paper-reader/figures/${paperId}/${blockValue.file})`
   }
 }
 
@@ -55,12 +58,13 @@ function referenceLine(reference: PaperReference): string {
 }
 
 function section(
+  paperId: string,
   sectionValue: PaperSection,
   references: ReadonlyMap<string, PaperReference>,
 ): string {
   const parts = [
     `## ${BUCKET_LABELS_JA[sectionValue.bucket]}（原文: ${sectionValue.originalHeading}）`,
-    ...sectionValue.blocks.map(block),
+    ...sectionValue.blocks.map((value) => block(value, paperId)),
     ...sectionValue.referenceIds.flatMap((id) => {
       const reference = references.get(id)
       return reference === undefined ? [] : [referenceLine(reference)]
@@ -106,7 +110,9 @@ export function renderMarkdown(record: PaperReaderRecord, exportedAt: number): s
       )
     }
   }
-  const body = stableSectionOrder(record.sections).map((value) => section(value, references))
+  const body = stableSectionOrder(record.sections).map((value) =>
+    section(record.summary.id, value, references),
+  )
   const text = [frontMatter, `# ${summary.title}`, ...memo, ...body].join("\n\n")
   return `${text.replace(/\r\n?/gu, "\n")}\n`
 }

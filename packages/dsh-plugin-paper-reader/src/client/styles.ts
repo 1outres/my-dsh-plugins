@@ -490,6 +490,27 @@ export const PR_CSS = `
   text-decoration-color: var(--dsw-alias-state-business-primary);
   text-underline-offset: 4px;
 }
+.pr-figure {
+  margin: 12px 0 6px;
+  text-align: center;
+}
+.pr-figure img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+  background: var(--dsw-alias-bg-base);
+}
+.pr-figure-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  min-height: 80px;
+  border: 1px dashed var(--dsw-alias-border-l2);
+  border-radius: 6px;
+  color: var(--dsw-alias-label-caption);
+  font-size: 13px;
+}
 .pr-sentence-consult {
   position: absolute;
   top: 22px;

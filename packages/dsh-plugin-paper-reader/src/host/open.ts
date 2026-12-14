@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto"
 import { readFile, stat } from "node:fs/promises"
+import { join } from "node:path"
 import {
   MAX_PDF_UPLOAD_BYTES,
   PAPER_READER_RECORD_VERSION,
@@ -13,6 +14,7 @@ import { arxivIdOf, type FetchedSource, httpUrl } from "./fetch"
 import { emptyMemo } from "./memo"
 import type { ClassificationFallback, SourceDocument } from "./parse/document"
 import { parseDocument } from "./parse/document"
+import { attachFigures } from "./parse/figures"
 import { absolutePdfPath, atomicWrite, normalizedPdfPath } from "./paths"
 import { newTimer } from "./timer"
 import { countProgress } from "./translate/worker"
@@ -171,6 +173,13 @@ export class PaperOpener {
     }
     const id = this.#deps.ids.next()
     const now = this.#deps.clock.now()
+    const withFigures = attachFigures(parsed.sections, document.figures ?? [])
+    for (const figure of withFigures.files) {
+      // Figures are optional: a failed write leaves the paper readable without them.
+      await atomicWrite(join(this.#deps.store.figureDir(id), figure.file), figure.data).catch(
+        () => undefined,
+      )
+    }
     if (retained !== undefined) {
       try {
         await atomicWrite(this.#deps.store.sourcePath(id, retained.extension), retained.bytes)
@@ -196,7 +205,7 @@ export class PaperOpener {
         createdAt: now,
         updatedAt: now,
       },
-      sections: parsed.sections,
+      sections: withFigures.sections,
       references: parsed.references,
       translation: {
         status: "idle",

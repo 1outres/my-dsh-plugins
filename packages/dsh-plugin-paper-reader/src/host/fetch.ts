@@ -59,7 +59,7 @@ export async function fetchPaper(
     }
   }
   try {
-    const document = extractHtml(html, response.url)
+    const document = await withFigureImages(extractHtml(html, response.url, response.url), port)
     return {
       document: withMetadata(document, citation),
       bytes: response.bytes,
@@ -101,7 +101,7 @@ async function fetchArxiv(
   try {
     const html = await fetchLimited(`https://arxiv.org/html/${arxivId}`, port, HTML_LIMIT)
     if (!isPdf(html.bytes, html.contentType)) {
-      const document = extractHtml(html.text, resolvedUrl)
+      const document = await withFigureImages(extractHtml(html.text, resolvedUrl, html.url), port)
       return {
         document: metadata === null ? document : withMetadata(document, metadata),
         bytes: html.bytes,
@@ -132,6 +132,7 @@ export function withMetadata(
 ): SourceDocument {
   const base = document.metadata
   return {
+    ...document,
     blocks: document.blocks,
     metadata: {
       title: preferred.title ?? base.title,
@@ -157,6 +158,7 @@ export async function enrichFromArxiv(
     const preferred = await arxivMetadata(arxivId, port)
     const base = document.metadata
     return {
+      ...document,
       blocks: document.blocks,
       metadata: {
         title: base.title ?? preferred.title,
@@ -194,6 +196,47 @@ async function arxivMetadata(arxivId: string, port: FetchPort): Promise<Document
     year: year === undefined ? null : Number(year),
     doi: doi === "" ? null : doi,
     arxivId: arxivId.replace(/v\d+$/u, ""),
+  }
+}
+
+const FIGURE_LIMIT = 8 * 1024 * 1024
+const MAX_FIGURES = 40
+const FIGURE_MIMES = [
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/svg+xml",
+  "image/webp",
+] as const
+
+/** Download the figure images an HTML source names; a missing image only drops that figure. */
+export async function withFigureImages(
+  document: SourceDocument,
+  port: FetchPort,
+): Promise<SourceDocument> {
+  const refs = (document.figureRefs ?? []).slice(0, MAX_FIGURES)
+  if (refs.length === 0) return document
+  const figures = await Promise.all(
+    refs.map(async (ref) => {
+      try {
+        const file = await fetchLimited(ref.url, port, FIGURE_LIMIT)
+        const mime = FIGURE_MIMES.find((candidate) =>
+          file.contentType.toLowerCase().startsWith(candidate),
+        )
+        if (mime === undefined) return null
+        const kind: "figure" | "table" = ref.label.startsWith("Table") ? "table" : "figure"
+        return { label: ref.label, kind, data: file.bytes, mime, width: null, height: null }
+      } catch {
+        return null
+      }
+    }),
+  )
+  return {
+    ...document,
+    figures: [
+      ...(document.figures ?? []),
+      ...figures.filter((figure): figure is NonNullable<typeof figure> => figure !== null),
+    ],
   }
 }
 
