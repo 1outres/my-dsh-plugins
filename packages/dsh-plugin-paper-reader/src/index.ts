@@ -7,6 +7,7 @@ import type {} from "@deepseek-ai/dsh-tools"
 import { Config, type PaperReaderConfig } from "./config"
 import { createPaperReaderApi } from "./host/api"
 import { AudioCoordinator } from "./host/audio/coordinator"
+import { writeScripts } from "./host/audio/script"
 import { HttpTtsClient } from "./host/audio/tts-client"
 import { fixMissingConclusions } from "./host/conclusion-fix"
 import { ConsultStore } from "./host/consult"
@@ -133,10 +134,22 @@ export async function apply(ctx: Context, config: PaperReaderConfig): Promise<vo
     store,
     root: expandHome(config.papersDir),
     tts,
+    script: {
+      id: () =>
+        config.readingScript.get()
+          ? `${config.consultProvider.get()}/${config.consultModel.get()}`
+          : "none",
+      write: (inputs, signal) =>
+        writeScripts(llm, inputs, {
+          route: { provider: config.consultProvider.get(), model: config.consultModel.get() },
+          timeoutMs: 600_000,
+          signal,
+        }),
+    },
     settings: {
       batchSize: () => config.ttsBatchSize.get(),
       autoGenerate: () => config.autoGenerateAudio.get(),
-      gapMs: 350,
+      gapMs: 250,
     },
   })
   ctx.effect(() => () => audio.dispose(), "paper-reader: audio generation")

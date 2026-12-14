@@ -115,6 +115,14 @@ service.
   only once. Clips are cached in `~/papers/.paper-reader/audio/<paper>/` and are
   regenerated only when the text, the engine or the voice changes. A sentence
   that fails is listed and retried by the next generation.
+- **Reading script.** Before the audio is made, the consultation model (Opus
+  5.5 by default; `readingScript` turns it off) rewrites each passage into what a
+  narrator would say: numbers, units, symbols and acronyms spelled out, English
+  terms in Japanese written as they are read. One spoken sentence per written
+  sentence; nothing is summarised. A passage the model fails on is read as
+  written. Scripts are cached with the audio.
+- **Pauses.** The server shortens any pause longer than 0.35 s to 0.25 s, so
+  sentences follow each other at a narrator's pace.
 - **What is read.** Body sentences and figure/table captions. Equations, code
   and the reference list are skipped, and so are citation markers ([12],
   (Vaswani et al., 2017)), inline math and the English gloss of a translated

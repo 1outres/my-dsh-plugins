@@ -22,6 +22,8 @@ import { type TtsPort, TtsUnavailableError } from "./tts-client"
 
 interface ManifestClip {
   readonly key: string
+  /** Script writer the clip was read from ("none" for the written text). */
+  readonly script?: string
   /** Start of each sentence of the passage, in milliseconds. */
   readonly boundariesMs?: readonly number[]
   readonly file: string
@@ -34,6 +36,18 @@ interface Manifest {
   readonly version: 1
   clips: Record<string, ManifestClip>
   failed: Record<string, { readonly key: string; readonly error: string }>
+  /** Reading scripts by passage key (text hash): one spoken sentence per written one. */
+  scripts: Record<string, readonly string[]>
+}
+
+/** Writes reading scripts for passages (a language model); absent when scripts are off. */
+export interface ScriptPort {
+  /** Identifies the script writer, so clips made with another one are remade. */
+  readonly id: () => string
+  write(
+    inputs: readonly { id: string; lang: AudioLang; parts: readonly string[] }[],
+    signal: AbortSignal,
+  ): Promise<ReadonlyMap<string, readonly string[]>>
 }
 
 /** One clip to make: a passage of sentences in one language. `sentenceId` is the passage id. */
@@ -50,7 +64,7 @@ export interface Wanted {
 
 interface Job {
   readonly controller: AbortController
-  phase: AudioLang | null
+  phase: AudioLang | "script" | null
 }
 
 export interface AudioSettings {
@@ -82,6 +96,7 @@ export interface AudioDeps {
   readonly root: string
   readonly tts: TtsPort
   readonly settings: AudioSettings
+  readonly script?: ScriptPort
 }
 
 const slot = (sentenceId: string, lang: AudioLang): string => `${sentenceId}:${lang}`
@@ -91,6 +106,9 @@ function clipKey(lang: AudioLang, text: string): string {
 }
 
 /** Longest passage read in one clip, in spoken characters (about 40 seconds each). */
+/** Passages per script request. */
+const SCRIPT_BATCH = 8
+
 export const PASSAGE_LIMIT = { en: 600, ja: 280 } as const
 
 /**
@@ -221,6 +239,7 @@ export class AudioCoordinator {
   readonly #translationStatus = new Map<string, string>()
   /** Current engine/voice per language from the last health check; a clip of another engine is stale. */
   readonly #engines = new Map<AudioLang, string>()
+  readonly #scriptProgress = new Map<string, number>()
   #pumping = false
   #disposed = false
   readonly #unwatch: () => void
@@ -269,8 +288,59 @@ export class AudioCoordinator {
 
   #valid(clip: ManifestClip | undefined, wanted: Wanted): clip is ManifestClip {
     if (clip === undefined || clip.key !== wanted.key) return false
+    if ((clip.script ?? "none") !== this.#scriptId()) return false
     const engine = this.#engines.get(wanted.lang)
     return engine === undefined || engine === `${clip.engine}/${clip.voice}`
+  }
+
+  #scriptId(): string {
+    return this.#deps.script?.id() ?? "none"
+  }
+
+  /** What is spoken for a passage: its reading script, or the written sentences. */
+  #spoken(manifest: Manifest, wanted: Wanted): readonly string[] {
+    if (this.#scriptId() === "none") return wanted.parts
+    const script = manifest.scripts[wanted.key]
+    return script !== undefined && script.length === wanted.parts.length ? script : wanted.parts
+  }
+
+  /** Have the script writer prepare every passage still without a script, a few at a time. */
+  async #writeScripts(
+    paperId: PaperId,
+    job: Job,
+    manifest: Manifest,
+    todo: readonly Wanted[],
+  ): Promise<void> {
+    const writer = this.#deps.script
+    if (writer === undefined || this.#scriptId() === "none") return
+    const missing = todo.filter((wanted) => manifest.scripts[wanted.key] === undefined)
+    if (missing.length === 0) return
+    job.phase = "script"
+    this.#emit(paperId)
+    const signal = job.controller.signal
+    for (let start = 0; start < missing.length; start += SCRIPT_BATCH) {
+      if (signal.aborted || this.#disposed) return
+      const chunk = missing.slice(start, start + SCRIPT_BATCH)
+      let written: ReadonlyMap<string, readonly string[]> = new Map()
+      try {
+        written = await writer.write(
+          chunk.map((wanted) => ({ id: wanted.key, lang: wanted.lang, parts: wanted.parts })),
+          signal,
+        )
+      } catch {
+        if (signal.aborted) return
+        // A failed batch is read from the written text rather than holding the audio back.
+      }
+      for (const wanted of chunk)
+        manifest.scripts[wanted.key] = written.get(wanted.key) ?? wanted.parts
+      await this.#saveManifest(paperId, manifest)
+      this.#scriptProgress.set(
+        paperId,
+        Math.min(missing.length, start + chunk.length) / missing.length,
+      )
+      this.#emit(paperId)
+    }
+    this.#scriptProgress.delete(paperId)
   }
 
   #dir(paperId: PaperId): string {
@@ -285,10 +355,15 @@ export class AudioCoordinator {
         (text): Manifest => {
           const parsed = JSON.parse(text)
           return parsed?.version === 1
-            ? { version: 1, clips: parsed.clips ?? {}, failed: parsed.failed ?? {} }
-            : { version: 1, clips: {}, failed: {} }
+            ? {
+                version: 1,
+                clips: parsed.clips ?? {},
+                failed: parsed.failed ?? {},
+                scripts: parsed.scripts ?? {},
+              }
+            : { version: 1, clips: {}, failed: {}, scripts: {} }
         },
-        (): Manifest => ({ version: 1, clips: {}, failed: {} }),
+        (): Manifest => ({ version: 1, clips: {}, failed: {}, scripts: {} }),
       )
       this.#manifests.set(paperId, pending)
     }
@@ -308,6 +383,7 @@ export class AudioCoordinator {
   async detail(paperId: PaperId): Promise<AudioDetail> {
     const record = this.#record(paperId)
     const manifest = await this.#manifest(paperId)
+    const scriptShare = this.#scriptProgress.get(paperId)
     const playlist: AudioPlaylistEntry[] = wantedClips(record).map((wanted) => {
       const clip = manifest.clips[slot(wanted.sentenceId, wanted.lang)]
       const failed = manifest.failed[slot(wanted.sentenceId, wanted.lang)]
@@ -350,6 +426,7 @@ export class AudioCoordinator {
         ready,
         failed,
         phase: job?.phase ?? null,
+        ...(scriptShare === undefined ? {} : { scriptProgress: scriptShare }),
         error,
         mp3Path,
       },
@@ -500,6 +577,8 @@ export class AudioCoordinator {
     const todo = wantedClips(record).filter(
       (wanted) => !this.#valid(manifest.clips[slot(wanted.sentenceId, wanted.lang)], wanted),
     )
+    await this.#writeScripts(paperId, job, manifest, todo)
+    if (signal.aborted || this.#disposed) return
     for (const batch of planBatches(todo, size, sharesWorker(health))) {
       {
         const lang = batch[0]?.lang
@@ -515,11 +594,14 @@ export class AudioCoordinator {
             try {
               results = await this.#deps.tts.synthesize(
                 lang,
-                batch.map((wanted) => ({
-                  id: wanted.sentenceId,
-                  text: wanted.text,
-                  parts: wanted.parts,
-                })),
+                batch.map((wanted) => {
+                  const parts = this.#spoken(manifest, wanted)
+                  return {
+                    id: wanted.sentenceId,
+                    text: parts.join(wanted.lang === "en" ? " " : ""),
+                    parts,
+                  }
+                }),
                 signal,
               )
               break
@@ -564,6 +646,7 @@ export class AudioCoordinator {
             durationMs: result.durationMs,
             engine: result.engine,
             voice: result.voice,
+            script: this.#scriptId(),
             ...(result.boundariesMs === undefined ? {} : { boundariesMs: result.boundariesMs }),
           }
           delete manifest.failed[name]

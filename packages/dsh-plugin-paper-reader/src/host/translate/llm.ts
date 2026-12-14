@@ -6,6 +6,7 @@ import { parseTranslationResponse, TranslationResponseError } from "./response"
 declare module "@deepseek-ai/dsh-llm" {
   interface LlmRequestPurposeMap {
     "paper-reader-translation": true
+    "paper-reader-reading-script": true
     "paper-reader-classification": true
   }
 }

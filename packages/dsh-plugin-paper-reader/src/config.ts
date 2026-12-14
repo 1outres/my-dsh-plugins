@@ -13,6 +13,7 @@ export interface PaperReaderConfig {
   readonly autoGenerateAudio: { get(): boolean }
   readonly ttsBatchSize: { get(): number }
   readonly ttsTimeoutMs: { get(): number }
+  readonly readingScript: { get(): boolean }
   readonly useOcr: { get(): boolean }
   readonly ocrUrl: { get(): string }
   readonly ocrTimeoutMs: { get(): number }
@@ -58,6 +59,13 @@ export const Config = z.object({
     .description("Generate the read-aloud audio automatically when a translation completes.")
     .volatile(),
   ttsBatchSize: z.natural().min(1).max(32).default(8).volatile(),
+  readingScript: z
+    .boolean()
+    .default(true)
+    .description(
+      "Have the consultation model (Opus 5.5 by default) write a reading script before audio is made: numbers, units, symbols and acronyms as spoken.",
+    )
+    .volatile(),
   useOcr: z
     .boolean()
     .default(true)

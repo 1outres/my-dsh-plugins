@@ -13,7 +13,9 @@ export interface AudioProgress {
   readonly ready: number
   readonly failed: number
   /** Language being generated while running. */
-  readonly phase: AudioLang | null
+  readonly phase: AudioLang | "script" | null
+  /** Share of the reading scripts written, 0 to 1, while the phase is "script". */
+  readonly scriptProgress?: number
   readonly error: string | null
   readonly mp3Path: string | null
 }

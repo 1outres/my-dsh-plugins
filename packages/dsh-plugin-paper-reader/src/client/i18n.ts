@@ -131,6 +131,7 @@ export const en = {
   audioJapanese: "Japanese",
   audioPlayer: "Read aloud",
   audioWaitingServer: "Waiting for the TTS server: {message}",
+  audioScripting: "Writing the reading script ({percent}%)…",
   consult: "Ask",
   reextract: "Read again",
   reextractHint:
@@ -291,6 +292,7 @@ export const ja: Record<keyof typeof en, string> = {
   audioJapanese: "日本語",
   audioPlayer: "読み上げ",
   audioWaitingServer: "音声サーバーの再起動を待っています: {message}",
+  audioScripting: "読み上げ台本を作っています（{percent}%）…",
   consult: "相談",
   reextract: "読み直す",
   reextractHint: "保存済みのPDFをOCRモデルで読み直します。訳と音声は作り直しになります",
