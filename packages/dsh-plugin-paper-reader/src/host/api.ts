@@ -3,7 +3,7 @@ import type { LibrarySnapshot, PaperId, PaperReaderOutcome, PaperWatchFrame } fr
 import type { PaperReaderRemoteApi } from "../shared/remote"
 import { createAsyncQueue } from "./async-queue"
 import type { AudioCoordinator } from "./audio/coordinator"
-import { errorOf, outcome } from "./errors"
+import { errorOf, fail, outcome } from "./errors"
 import type { PaperReaderService } from "./service"
 
 function sync<T>(operation: () => T): Promise<PaperReaderOutcome<T>> {
@@ -93,10 +93,21 @@ async function* watchAudio(
 }
 
 /** Remote API: business failures become outcomes; both watch streams clean up on abort. */
+/** What the panel needs to consult a Session about a paper. */
+export interface ConsultPort {
+  target(paperId: PaperId): Promise<import("../shared/consult").ConsultTarget>
+  set(paperId: PaperId, sessionId: string): Promise<void>
+}
+
 export function createPaperReaderApi(
   service: PaperReaderService,
   audio: AudioCoordinator,
+  consult?: ConsultPort,
 ): PaperReaderRemoteApi {
+  const consultPort = (): ConsultPort => {
+    if (consult === undefined) fail("invalid_input", "Consultation is not available.")
+    return consult
+  }
   return {
     library: () => sync(() => service.library()),
     paper: (paperId) => sync(() => service.detail(paperId)),
@@ -122,5 +133,19 @@ export function createPaperReaderApi(
     audioClip: (paperId, sentenceId, lang) => outcome(() => audio.clip(paperId, sentenceId, lang)),
     exportMp3: (paperId, order) => outcome(() => audio.exportMp3(paperId, order)),
     ttsHealth: () => outcome(() => audio.health()),
+    consultTarget: (paperId) =>
+      outcome(() => {
+        service.record(paperId)
+        return consultPort().target(paperId)
+      }),
+    setConsultSession: (paperId, sessionId) =>
+      outcome(async () => {
+        service.record(paperId)
+        if (typeof sessionId !== "string" || sessionId.trim() === "") {
+          fail("invalid_input", "A session id is required.")
+        }
+        await consultPort().set(paperId, sessionId)
+        return await consultPort().target(paperId)
+      }),
   }
 }

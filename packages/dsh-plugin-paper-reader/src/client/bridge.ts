@@ -168,6 +168,9 @@ export function createPaperReaderBridge(
       call((remote) => remote.audioClip(paperId, sentenceId, lang)),
     exportMp3: (paperId, order) => call((remote) => remote.exportMp3(paperId, order)),
     ttsHealth: () => call((remote) => remote.ttsHealth()),
+    consultTarget: (paperId) => call((remote) => remote.consultTarget(paperId)),
+    setConsultSession: (paperId, sessionId) =>
+      call((remote) => remote.setConsultSession(paperId, sessionId)),
     watchAudio: (paperId, onDetail, onError) =>
       watch((remote) => remote.watchAudio(paperId), onDetail, onError),
     watchLibrary: (onSnapshot, onError) =>

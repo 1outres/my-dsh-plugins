@@ -9,6 +9,7 @@ export function SentencePair(props: {
   readonly t: Translate
   readonly playing?: AudioLang | null
   readonly onPlay?: (sentenceId: string) => void
+  readonly onConsult?: () => void
 }) {
   const { block, view, t, playing } = props
   return (
@@ -27,6 +28,17 @@ export function SentencePair(props: {
           onClick={() => props.onPlay?.(block.id)}
         >
           ▶
+        </button>
+      )}
+      {props.onConsult !== undefined && (
+        <button
+          type="button"
+          className="pr-sentence-consult"
+          aria-label={t("consultSentence")}
+          title={t("consultSentence")}
+          onClick={props.onConsult}
+        >
+          💬
         </button>
       )}
       {view !== "japanese" && <p className="pr-english">{block.en}</p>}

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react"
 import type { PaperDetail, PaperId } from "../shared/model"
 import { AudioPlayer, type PlayRequest } from "./AudioPlayer"
 import type { PaperReaderBridge } from "./bridge"
+import { ConsultDialog } from "./ConsultDialog"
+import type { ConsultQuote } from "./consult"
 import { useStore } from "./hooks"
 import { LibraryView } from "./LibraryView"
 import { MemoPanel } from "./MemoPanel"
@@ -31,6 +33,13 @@ export interface PaperReaderPageInjected {
   readonly preferences: PreferencesStore
   readonly locale: SnapshotStore<string>
   readonly t: Translate
+  /** Sends a consultation and opens its Session; absent when the Session services are unavailable. */
+  readonly consult?: (input: {
+    paperId: string
+    title: string
+    quote: ConsultQuote
+    question: string
+  }) => Promise<void>
 }
 
 type PageNotice =
@@ -57,6 +66,7 @@ export function PaperReaderPage(face: PaperReaderPageInjected) {
   const [exporting, setExporting] = useState(false)
   const [position, setPosition] = useState<PlayerPosition | null>(null)
   const [playRequest, setPlayRequest] = useState<PlayRequest | null>(null)
+  const [consultQuote, setConsultQuote] = useState<ConsultQuote | null>(null)
   const playFrom = useCallback(
     (sentenceId: string) =>
       setPlayRequest((previous) => ({ sentenceId, seq: (previous?.seq ?? 0) + 1 })),
@@ -243,7 +253,24 @@ export function PaperReaderPage(face: PaperReaderPageInjected) {
               t={t}
               position={position}
               onPlay={playFrom}
+              onConsult={face.consult === undefined ? undefined : setConsultQuote}
             />
+            {consultQuote !== null && face.consult !== undefined && (
+              <ConsultDialog
+                quote={consultQuote}
+                t={t}
+                onClose={() => setConsultQuote(null)}
+                onSend={async (question) => {
+                  await face.consult?.({
+                    paperId: detail.summary.id,
+                    title: detail.summary.title,
+                    quote: consultQuote,
+                    question,
+                  })
+                  setConsultQuote(null)
+                }}
+              />
+            )}
           </div>
           <MemoPanel
             store={face.memo}

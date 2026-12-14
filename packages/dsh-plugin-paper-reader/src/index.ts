@@ -7,6 +7,7 @@ import { Config, type PaperReaderConfig } from "./config"
 import { createPaperReaderApi } from "./host/api"
 import { AudioCoordinator } from "./host/audio/coordinator"
 import { HttpTtsClient } from "./host/audio/tts-client"
+import { ConsultStore } from "./host/consult"
 import type { Clock } from "./host/contract"
 import { EventBus } from "./host/events"
 import { extractPdf } from "./host/extract/pdf"
@@ -84,7 +85,31 @@ export async function apply(ctx: Context, config: PaperReaderConfig): Promise<vo
     timers,
   })
 
-  ctx.effect(() => ctx.tools.register(createPaperReaderTool(service)), "paper-reader: tool")
+  const consultStore = new ConsultStore(expandHome(config.papersDir))
+  ctx.effect(
+    () =>
+      ctx.tools.register(
+        createPaperReaderTool(service, {
+          remember: (paperId, sessionId, replace) => consultStore.set(paperId, sessionId, replace),
+        }),
+      ),
+    "paper-reader: tool",
+  )
+  const consult = {
+    target: async (paperId: string) => {
+      const effort = config.consultReasoningEffort.get().trim()
+      return {
+        paperId,
+        sessionId: await consultStore.get(paperId),
+        cwd: expandHome(config.papersDir),
+        preset: config.consultPreset.get(),
+        provider: config.consultProvider.get(),
+        model: config.consultModel.get(),
+        reasoningEffort: effort === "" ? null : effort,
+      }
+    },
+    set: (paperId: string, sessionId: string) => consultStore.set(paperId, sessionId),
+  }
   const audio = new AudioCoordinator({
     store,
     root: expandHome(config.papersDir),
@@ -99,7 +124,7 @@ export async function apply(ctx: Context, config: PaperReaderConfig): Promise<vo
     },
   })
   ctx.effect(() => () => audio.dispose(), "paper-reader: audio generation")
-  new PaperReaderRemoteService(ctx, createPaperReaderApi(service, audio))
+  new PaperReaderRemoteService(ctx, createPaperReaderApi(service, audio, consult))
 
   await timers.resume()
   void translation.resume()

@@ -1,4 +1,5 @@
 import type { PaperReference, PaperSection } from "../shared/model"
+import { type ConsultQuote, sentenceQuote } from "./consult"
 import { SentencePair } from "./SentencePair"
 import type { PlayerPosition } from "./state/player"
 import type { SentenceViewMode } from "./state/preferences"
@@ -11,9 +12,15 @@ export function SectionView(props: {
   readonly t: Translate
   readonly position?: PlayerPosition | null
   readonly onPlay?: (sentenceId: string) => void
+  readonly onConsult?: (quote: ConsultQuote) => void
 }) {
   const { section, references, view, t } = props
   const byId = new Map(references.map((reference) => [reference.id, reference]))
+  const sectionLabel = t("sectionTitle", {
+    bucket: t(`section.${section.bucket}`),
+    heading: section.originalHeading,
+  })
+  const onConsult = props.onConsult
   return (
     <section className="pr-section" aria-labelledby={`pr-heading-${section.id}`}>
       <header className="pr-section-heading">
@@ -23,6 +30,24 @@ export function SectionView(props: {
             heading: section.originalHeading,
           })}
         </h2>
+        {onConsult !== undefined && (
+          <button
+            type="button"
+            className="pr-secondary pr-section-consult"
+            onClick={() =>
+              onConsult({
+                kind: "section",
+                text: "",
+                translation: null,
+                sentence: null,
+                sectionId: section.id,
+                sectionLabel,
+              })
+            }
+          >
+            💬 {t("consultSection")}
+          </button>
+        )}
       </header>
       {section.blocks.length === 0 && section.referenceIds.length === 0 && (
         <p className="pr-muted">{t("noSection")}</p>
@@ -37,6 +62,11 @@ export function SectionView(props: {
               t={t}
               playing={props.position?.sentenceId === block.id ? props.position.lang : null}
               onPlay={props.onPlay}
+              onConsult={
+                onConsult === undefined
+                  ? undefined
+                  : () => onConsult(sentenceQuote(block, section, sectionLabel))
+              }
             />
           )
         }

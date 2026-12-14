@@ -7,6 +7,7 @@ import type {
   Mp3Export,
   TtsHealth,
 } from "./audio"
+import type { ConsultTarget } from "./consult"
 import type {
   LibrarySnapshot,
   MarkdownExport,
@@ -71,6 +72,8 @@ export interface PaperReaderRemoteApi {
   ): Promise<PaperReaderOutcome<AudioClip>>
   exportMp3(paperId: PaperId, order: AudioOrder): Promise<PaperReaderOutcome<Mp3Export>>
   ttsHealth(): Promise<PaperReaderOutcome<TtsHealth>>
+  consultTarget(paperId: PaperId): Promise<PaperReaderOutcome<ConsultTarget>>
+  setConsultSession(paperId: PaperId, sessionId: string): Promise<PaperReaderOutcome<ConsultTarget>>
 }
 
 export const PAPER_READER_REMOTE_METHODS = [
@@ -93,4 +96,6 @@ export const PAPER_READER_REMOTE_METHODS = [
   "audioClip",
   "exportMp3",
   "ttsHealth",
+  "consultTarget",
+  "setConsultSession",
 ] as const satisfies readonly (keyof PaperReaderRemoteApi)[]

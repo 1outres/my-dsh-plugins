@@ -20,12 +20,16 @@ describe("paper_reader tool", () => {
       type: "object",
       required: ["action"],
       properties: {
-        action: { type: "string", enum: ["open", "search", "list", "status", "export"] },
+        action: {
+          type: "string",
+          enum: ["open", "search", "list", "status", "export", "read_section"],
+        },
         path: { type: "string" },
         url: { type: "string" },
         query: { type: "string" },
         limit: { type: "integer" },
         paperId: { type: "string" },
+        section: { type: "string" },
       },
     })
     expect(tool.description).toContain("Do not put paper body text")
@@ -142,5 +146,47 @@ describe("paper_reader tool", () => {
     expect(tool.output?.render({}, { text: "hello", openUri: "paper-reader://open/x" })).toEqual([
       { type: "text", text: "hello" },
     ])
+  })
+})
+
+describe("read_section and consultation sessions", () => {
+  it("returns a section verbatim and records the calling Session", async () => {
+    const { mkdtemp, rm } = await import("node:fs/promises")
+    const { tmpdir } = await import("node:os")
+    const { join } = await import("node:path")
+    const root = await mkdtemp(join(tmpdir(), "pr-tool-"))
+    try {
+      const { createHarness } = await import("./host-support")
+      const harness = await createHarness(root)
+      const { service } = harness
+      const opened = await service.open({ kind: "url", url: "https://example.org/paper" })
+      const paperId = opened.record.summary.id
+      const remembered: [string, string, boolean][] = []
+      const tool = createPaperReaderTool(service, {
+        remember: async (id, sessionId, replace) => {
+          remembered.push([id, sessionId, replace])
+        },
+      })
+      const section = opened.record.sections[0]
+      const result = (await tool.execute(
+        { action: "read_section", paperId, section: section?.id ?? "" },
+        { agent: { id: "session-1" } } as never,
+      )) as { text: string }
+      expect(result.text).toContain(`Paper: ${opened.record.summary.title}`)
+      expect(result.text).toContain("EN: ")
+      expect(remembered).toEqual([[paperId, "session-1", false]])
+      await expect(
+        tool.execute(
+          { action: "read_section", paperId, section: "nothing-like-this" },
+          {} as never,
+        ),
+      ).rejects.toThrow(/No section matches/u)
+      harness.translation.dispose()
+      harness.timers.dispose()
+      harness.audio.dispose()
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
   })
 })

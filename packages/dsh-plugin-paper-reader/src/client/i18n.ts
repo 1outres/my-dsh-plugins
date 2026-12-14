@@ -131,6 +131,19 @@ export const en = {
   audioJapanese: "Japanese",
   audioPlayer: "Read aloud",
   audioWaitingServer: "Waiting for the TTS server: {message}",
+  consult: "Ask",
+  consultSentence: "Ask about this sentence",
+  consultSection: "Ask about this section",
+  consultSelection: "Ask about the selection",
+  consultTitle: "Ask the consultation session",
+  consultWholeSection: "The whole section",
+  consultPlaceholder: "Your question (empty: explain this)",
+  consultNote:
+    "Sent to the session that opened this paper, or a new Freehand session with Opus 5.5.",
+  consultSend: "Send",
+  consultSending: "Sending…",
+  consultCancel: "Cancel",
+  consultFailed: "Could not send: {message}",
 } as const
 
 export const ja: Record<keyof typeof en, string> = {
@@ -266,4 +279,17 @@ export const ja: Record<keyof typeof en, string> = {
   audioJapanese: "日本語",
   audioPlayer: "読み上げ",
   audioWaitingServer: "音声サーバーの再起動を待っています: {message}",
+  consult: "相談",
+  consultSentence: "この文を相談",
+  consultSection: "このセクションを相談",
+  consultSelection: "選択部分を相談",
+  consultTitle: "相談セッションに聞く",
+  consultWholeSection: "セクション全体",
+  consultPlaceholder: "質問（空なら「説明して」として送ります）",
+  consultNote:
+    "この論文を開いたセッション（なければ Opus 5.5 の新しい Freehand セッション）に送り、その画面へ移ります。",
+  consultSend: "送信",
+  consultSending: "送信しています…",
+  consultCancel: "キャンセル",
+  consultFailed: "送れませんでした: {message}",
 }

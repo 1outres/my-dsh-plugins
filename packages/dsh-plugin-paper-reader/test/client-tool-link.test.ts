@@ -144,7 +144,15 @@ describe("client registration", () => {
   }
 
   it("injects the Cordis services it uses", () => {
-    expect(inject).toEqual(["slots", "locale", "remote", "layout"])
+    expect(inject).toEqual([
+      "slots",
+      "locale",
+      "remote",
+      "layout",
+      "sessions",
+      "uiWorkspace",
+      "remote.session",
+    ])
   })
 
   it("registers the page, sidebar entry, and keyed chat tool view", () => {

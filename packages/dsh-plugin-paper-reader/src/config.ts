@@ -13,6 +13,10 @@ export interface PaperReaderConfig {
   readonly autoGenerateAudio: { get(): boolean }
   readonly ttsBatchSize: { get(): number }
   readonly ttsTimeoutMs: { get(): number }
+  readonly consultPreset: { get(): string }
+  readonly consultProvider: { get(): string }
+  readonly consultModel: { get(): string }
+  readonly consultReasoningEffort: { get(): string }
 }
 
 export const Config = z.object({
@@ -51,5 +55,25 @@ export const Config = z.object({
     .description("Generate the read-aloud audio automatically when a translation completes.")
     .volatile(),
   ttsBatchSize: z.natural().min(1).max(32).default(8).volatile(),
+  consultPreset: z
+    .string()
+    .default("freehand")
+    .description("Agent preset (harness) of the Session the panel consults about a passage.")
+    .volatile(),
+  consultProvider: z
+    .string()
+    .default("claude-subscription")
+    .description("Provider of the model a new consultation Session uses.")
+    .volatile(),
+  consultModel: z
+    .string()
+    .default("claude-opus-5-5[1m]")
+    .description("Model a new consultation Session uses.")
+    .volatile(),
+  consultReasoningEffort: z
+    .string()
+    .default("high")
+    .description("Reasoning effort of a new consultation Session; empty for the model default.")
+    .volatile(),
   ttsTimeoutMs: z.natural().min(30_000).max(3_600_000).default(900_000).role("ms").volatile(),
 })

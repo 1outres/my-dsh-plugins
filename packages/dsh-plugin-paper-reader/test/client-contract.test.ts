@@ -40,6 +40,8 @@ const EXPECTED_PARAMETERS: Record<string, readonly string[]> = {
   audioClip: ["paperId", "sentenceId", "lang"],
   exportMp3: ["paperId", "order"],
   ttsHealth: [],
+  consultTarget: ["paperId"],
+  setConsultSession: ["paperId", "sessionId"],
 }
 
 describe("Remote contribution", () => {

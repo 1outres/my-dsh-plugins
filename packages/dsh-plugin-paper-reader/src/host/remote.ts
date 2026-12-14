@@ -9,6 +9,7 @@ import type {
   Mp3Export,
   TtsHealth,
 } from "../shared/audio"
+import type { ConsultTarget } from "../shared/consult"
 import type {
   LibrarySnapshot,
   MarkdownExport,
@@ -154,5 +155,18 @@ export class PaperReaderRemoteService extends TypertRemoteService implements Pap
   @Remote
   async ttsHealth(): Promise<PaperReaderOutcome<TtsHealth>> {
     return await this[API].ttsHealth()
+  }
+
+  @Remote
+  async consultTarget(paperId: PaperId): Promise<PaperReaderOutcome<ConsultTarget>> {
+    return await this[API].consultTarget(paperId)
+  }
+
+  @Remote
+  async setConsultSession(
+    paperId: PaperId,
+    sessionId: string,
+  ): Promise<PaperReaderOutcome<ConsultTarget>> {
+    return await this[API].setConsultSession(paperId, sessionId)
   }
 }

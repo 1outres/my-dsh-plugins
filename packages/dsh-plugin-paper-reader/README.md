@@ -61,6 +61,23 @@ without a text layer are not supported (no OCR).
   your draft.
 - **Library.** Papers you opened are listed in the panel, to open again.
 
+## Asking about a passage
+
+Select words in the body, or use 💬 on a sentence or **Ask about this section**
+on a heading, write a question, and send it. The question goes, with the
+passage quoted verbatim (English and Japanese) and the paper and section ids,
+to the paper's consultation session, and the page opens that session:
+
+- the session whose `paper_reader` call opened the paper, when it runs the
+  Freehand harness (`consultPreset`);
+- otherwise a new Freehand session in the papers directory with Opus 5.5
+  (`consultProvider`, `consultModel`, `consultReasoningEffort`), which then
+  stays the paper's consultation session.
+
+The agent can read more of the paper with the tool's `read_section` action,
+which returns one section's sentences with their translations. Answers stay in
+the session; the bilingual body is never changed.
+
 ## Reading aloud
 
 The panel's player reads the paper aloud with natural local voices: English
@@ -108,16 +125,19 @@ in `~/papers/.paper-reader/`, with the downloaded or uploaded sources.
 
 ## Configuration
 
-| Field                    | Default                 | Meaning                                                                 |
-| ------------------------ | ----------------------- | ----------------------------------------------------------------------- |
-| `papersDir`              | `~/papers`              | Where Markdown, JSON and sources are saved.                             |
-| `provider`, `model`      | empty                   | Translation model; set both, or leave both empty for the default model. |
-| `defaultTimerMinutes`    | `60`                    | Timer length for a newly opened paper.                                  |
-| `translationBatchSize`   | `12`                    | Sentences per translation request.                                      |
-| `translationConcurrency` | `2`                     | Papers translated at the same time.                                     |
-| `translationTimeoutMs`   | `120000`                | Time limit of one translation request.                                  |
-| `classificationFallback` | `true`                  | Let an LLM classify unrecognised section headings (headings only).      |
-| `ttsUrl`                 | `http://127.0.0.1:8770` | The paper-tts server.                                                   |
-| `autoGenerateAudio`      | `true`                  | Generate the audio when a translation completes.                        |
-| `ttsBatchSize`           | `8`                     | Sentences per synthesis request.                                        |
-| `ttsTimeoutMs`           | `900000`                | Time limit of one synthesis request (the first loads the model).        |
+| Field                             | Default                                      | Meaning                                                                 |
+| --------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------- |
+| `papersDir`                       | `~/papers`                                   | Where Markdown, JSON and sources are saved.                             |
+| `provider`, `model`               | empty                                        | Translation model; set both, or leave both empty for the default model. |
+| `defaultTimerMinutes`             | `60`                                         | Timer length for a newly opened paper.                                  |
+| `translationBatchSize`            | `12`                                         | Sentences per translation request.                                      |
+| `translationConcurrency`          | `2`                                          | Papers translated at the same time.                                     |
+| `translationTimeoutMs`            | `120000`                                     | Time limit of one translation request.                                  |
+| `classificationFallback`          | `true`                                       | Let an LLM classify unrecognised section headings (headings only).      |
+| `consultPreset`                   | `freehand`                                   | Harness of the consultation session.                                    |
+| `consultProvider`, `consultModel` | `claude-subscription`, `claude-opus-5-5[1m]` | Model of a new consultation session.                                    |
+| `consultReasoningEffort`          | `high`                                       | Reasoning effort of a new consultation session.                         |
+| `ttsUrl`                          | `http://127.0.0.1:8770`                      | The paper-tts server.                                                   |
+| `autoGenerateAudio`               | `true`                                       | Generate the audio when a translation completes.                        |
+| `ttsBatchSize`                    | `8`                                          | Sentences per synthesis request.                                        |
+| `ttsTimeoutMs`                    | `900000`                                     | Time limit of one synthesis request (the first loads the model).        |

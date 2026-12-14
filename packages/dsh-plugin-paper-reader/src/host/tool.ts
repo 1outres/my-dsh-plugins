@@ -1,5 +1,5 @@
 import { defineTool, type ToolDefinition, type ValueSchemaSpec } from "@deepseek-ai/dsh-tools"
-import type { PaperCandidate, PaperReaderRecord } from "../shared/model"
+import type { PaperCandidate, PaperReaderRecord, PaperSection } from "../shared/model"
 import {
   PAPER_READER_TOOL,
   PAPER_READER_TOOL_DESCRIPTION,
@@ -8,6 +8,7 @@ import {
   paperReaderOpenUri,
 } from "../shared/tool"
 import { fail, PaperReaderOperationError, safeMessage } from "./errors"
+import { BUCKET_LABELS_JA } from "./markdown"
 import { absolutePdfPath } from "./paths"
 import { type PaperReaderService, SEARCH_LIMIT_MAX, SEARCH_QUERY_MAX } from "./service"
 
@@ -23,12 +24,64 @@ const outputSchema = {
 } satisfies ValueSchemaSpec
 
 export interface PaperReaderToolArgs {
-  readonly action: "open" | "search" | "list" | "status" | "export"
+  readonly action: "open" | "search" | "list" | "status" | "export" | "read_section"
   readonly path?: string
   readonly url?: string
   readonly query?: string
   readonly limit?: number
   readonly paperId?: string
+  readonly section?: string
+}
+
+/** Records which Session used a paper, so the panel can consult that Session about it. */
+export interface ToolConsultPort {
+  /** `replace`: the Session opened the paper, so it becomes the consultation Session. */
+  remember(paperId: string, sessionId: string, replace: boolean): Promise<void>
+}
+
+/** Longest read_section answer; a longer section is cut with a note. */
+export const SECTION_TEXT_LIMIT = 40_000
+
+/** Find a section by id, bucket, or words of its original heading. */
+export function findSection(record: PaperReaderRecord, query: string): PaperSection | undefined {
+  const wanted = query.trim().toLowerCase()
+  return (
+    record.sections.find((section) => section.id.toLowerCase() === wanted) ??
+    record.sections.find((section) => section.bucket === wanted) ??
+    record.sections.find((section) => section.originalHeading.toLowerCase().includes(wanted)) ??
+    record.sections.find((section) => BUCKET_LABELS_JA[section.bucket] === query.trim())
+  )
+}
+
+/** The section verbatim: each English sentence with its translation; equations and code as-is. */
+export function sectionText(record: PaperReaderRecord, section: PaperSection): string {
+  const byId = new Map(record.references.map((reference) => [reference.id, reference]))
+  const lines = [
+    `Paper: ${record.summary.title}`,
+    `Section: ${BUCKET_LABELS_JA[section.bucket]} (original heading: ${section.originalHeading}; id ${section.id})`,
+    "",
+  ]
+  for (const block of section.blocks) {
+    if (block.kind === "sentence") {
+      lines.push(`EN: ${block.en}`, `JA: ${block.ja ?? "(not translated yet)"}`, "")
+    } else {
+      lines.push(`[${block.kind}] ${block.text}`, "")
+    }
+  }
+  for (const id of section.referenceIds) {
+    const reference = byId.get(id)
+    if (reference !== undefined) lines.push(`${reference.label ?? ""} ${reference.text}`.trim())
+  }
+  const text = lines.join("\n").trim()
+  return text.length <= SECTION_TEXT_LIMIT
+    ? text
+    : `${text.slice(0, SECTION_TEXT_LIMIT)}\n[cut: the section continues]`
+}
+
+function sectionList(record: PaperReaderRecord): string {
+  return record.sections
+    .map((section) => `- ${section.id}: ${section.bucket} (${section.originalHeading})`)
+    .join("\n")
 }
 
 type ToolService = Pick<
@@ -144,6 +197,10 @@ export function validateToolArgs(args: PaperReaderToolArgs): void {
     case "export":
       if (!nonblank(args.paperId)) fail("invalid_input", `${args.action} needs a paperId.`)
       return
+    case "read_section":
+      if (!nonblank(args.paperId)) fail("invalid_input", "read_section needs a paperId.")
+      if (!nonblank(args.section)) fail("invalid_input", "read_section needs a section.")
+      return
     case "list":
       return
   }
@@ -186,6 +243,17 @@ export async function runPaperReaderTool(
         const exported = await service.exportMarkdown(record.summary.id)
         return { text: `Saved "${record.summary.title}" to ${exported.path}.` }
       }
+      case "read_section": {
+        const record = service.record(args.paperId ?? "")
+        const section = findSection(record, args.section ?? "")
+        if (section === undefined) {
+          fail(
+            "section_not_found",
+            `No section matches "${args.section}". Sections:\n${sectionList(record)}`,
+          )
+        }
+        return { text: sectionText(record, section) }
+      }
     }
   } catch (error) {
     if (error instanceof PaperReaderOperationError) throw new Error(error.message)
@@ -194,7 +262,10 @@ export async function runPaperReaderTool(
 }
 
 /** The `paper_reader` agent tool. */
-export function createPaperReaderTool(service: ToolService): ToolDefinition {
+export function createPaperReaderTool(
+  service: ToolService,
+  consult?: ToolConsultPort,
+): ToolDefinition {
   return defineTool({
     name: PAPER_READER_TOOL,
     description: PAPER_READER_TOOL_DESCRIPTION,
@@ -203,8 +274,17 @@ export function createPaperReaderTool(service: ToolService): ToolDefinition {
       schema: outputSchema,
       render: (_args, value) => [{ type: "text", text: value.text }],
     },
-    execute: async (args) => {
-      const result = await runPaperReaderTool(service, args as PaperReaderToolArgs)
+    execute: async (args, exec) => {
+      const typed = args as PaperReaderToolArgs
+      const result = await runPaperReaderTool(service, typed)
+      const sessionId = exec?.agent?.id
+      const paperId =
+        result.openUri !== undefined
+          ? decodeURIComponent(result.openUri.slice(result.openUri.lastIndexOf("/") + 1))
+          : typed.paperId
+      if (consult !== undefined && typeof sessionId === "string" && nonblank(paperId)) {
+        await consult.remember(paperId, sessionId, typed.action === "open").catch(() => undefined)
+      }
       return result.openUri === undefined
         ? { text: result.text }
         : { text: result.text, openUri: result.openUri }

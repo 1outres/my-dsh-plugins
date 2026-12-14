@@ -8,6 +8,7 @@ import type {
   Mp3Export,
   TtsHealth,
 } from "../shared/audio"
+import type { ConsultTarget } from "../shared/consult"
 import type {
   LibrarySnapshot,
   MarkdownExport,
@@ -91,6 +92,11 @@ export interface PaperReaderRemote {
     order: AudioOrder,
   ): Promise<RemoteResult<PaperReaderOutcome<Mp3Export>>>
   ttsHealth(): Promise<RemoteResult<PaperReaderOutcome<TtsHealth>>>
+  consultTarget(paperId: PaperId): Promise<RemoteResult<PaperReaderOutcome<ConsultTarget>>>
+  setConsultSession(
+    paperId: PaperId,
+    sessionId: string,
+  ): Promise<RemoteResult<PaperReaderOutcome<ConsultTarget>>>
 }
 
 export interface RemoteService {

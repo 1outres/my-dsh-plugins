@@ -7,6 +7,7 @@ import {
   type SectionBucket,
   type SectionId,
 } from "../shared/model"
+import type { ConsultQuote } from "./consult"
 import { SectionView } from "./SectionView"
 import type { PlayerPosition } from "./state/player"
 import type { SentenceViewMode } from "./state/preferences"
@@ -108,9 +109,31 @@ export function ReaderView(props: {
   readonly t: Translate
   readonly position?: PlayerPosition | null
   readonly onPlay?: (sentenceId: string) => void
+  readonly onConsult?: (quote: ConsultQuote) => void
 }) {
   const { detail, sections, sectionState, t, position } = props
   const bodyRef = useRef<HTMLDivElement | null>(null)
+  const [selected, setSelected] = useState<{ text: string; sentenceId: string | null } | null>(null)
+  // Text selected inside the body offers "ask about the selection".
+  useEffect(() => {
+    const update = (): void => {
+      const selection = document.getSelection()
+      const text = selection?.toString().trim() ?? ""
+      const anchor = selection?.anchorNode ?? null
+      if (text === "" || anchor === null || bodyRef.current?.contains(anchor) !== true) {
+        setSelected(null)
+        return
+      }
+      const element = anchor instanceof Element ? anchor : anchor.parentElement
+      const sentence = element?.closest("[data-sentence-id]")
+      setSelected({
+        text: text.slice(0, 4000),
+        sentenceId: sentence?.getAttribute("data-sentence-id") ?? null,
+      })
+    }
+    document.addEventListener("selectionchange", update)
+    return () => document.removeEventListener("selectionchange", update)
+  }, [])
   const paperId = detail.summary.id
   const ordered = useMemo(() => orderedSections(detail.sections), [detail.sections])
   const [activeId, setActiveId] = useState<SectionId | null>(null)
@@ -197,11 +220,41 @@ export function ReaderView(props: {
             t={t}
             position={position}
             onPlay={props.onPlay}
+            onConsult={props.onConsult}
           />
         ) : (
           <p className="pr-muted pr-empty" aria-busy="true">
             {t("loading")}
           </p>
+        )}
+        {selected !== null && props.onConsult !== undefined && loaded != null && (
+          <button
+            type="button"
+            className="pr-primary pr-selection-consult"
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={() => {
+              const block = loaded.blocks.find(
+                (candidate) =>
+                  candidate.kind === "sentence" && candidate.id === selected.sentenceId,
+              )
+              const sentence = block?.kind === "sentence" ? block : undefined
+              props.onConsult?.({
+                kind: "selection",
+                text: selected.text,
+                translation: sentence?.ja ?? null,
+                sentence: sentence?.en ?? null,
+                sectionId: loaded.id,
+                sectionLabel: t("sectionTitle", {
+                  bucket: t(`section.${loaded.bucket}`),
+                  heading: loaded.originalHeading,
+                }),
+              })
+              document.getSelection()?.removeAllRanges()
+              setSelected(null)
+            }}
+          >
+            💬 {t("consultSelection")}
+          </button>
         )}
         <footer className="pr-section-navigation">
           <button

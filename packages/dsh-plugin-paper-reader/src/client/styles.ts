@@ -490,6 +490,100 @@ export const PR_CSS = `
   text-decoration-color: var(--dsw-alias-state-business-primary);
   text-underline-offset: 4px;
 }
+.pr-sentence-consult {
+  position: absolute;
+  top: 22px;
+  left: -22px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.pr-sentence:hover .pr-sentence-consult,
+.pr-sentence-consult:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .pr-sentence-play,
+  .pr-sentence-consult {
+    opacity: 0.55;
+  }
+}
+.pr-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pr-section-consult {
+  flex: none;
+}
+.pr-selection-consult {
+  position: sticky;
+  bottom: 12px;
+  z-index: 2;
+  display: flex;
+  margin: 8px auto;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--dsw-alias-label-primary) 25%, transparent);
+}
+.pr-consult {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 var(--pr-inset);
+  padding: 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: 0 -2px 12px color-mix(in srgb, var(--dsw-alias-label-primary) 20%, transparent);
+  font-size: 13px;
+}
+.pr-consult-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+}
+.pr-consult-quote {
+  max-height: 120px;
+  margin: 0;
+  padding: 4px 10px;
+  overflow: auto;
+  border-left: 2px solid var(--dsw-alias-state-business-primary);
+}
+.pr-consult-quote p {
+  margin: 0 0 4px;
+}
+.pr-consult-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 16px;
+  resize: vertical;
+}
+.pr-consult-note {
+  margin: 0;
+  font-size: 12px;
+}
+.pr-consult-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
 .pr-player {
   display: flex;
   flex: none;

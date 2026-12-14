@@ -55,5 +55,7 @@ export const PAPER_READER_CONTRIBUTION = {
     descriptor("audioClip", [parameter("paperId"), parameter("sentenceId"), parameter("lang")]),
     descriptor("exportMp3", [parameter("paperId"), parameter("order")]),
     descriptor("ttsHealth"),
+    descriptor("consultTarget", [parameter("paperId")]),
+    descriptor("setConsultSession", [parameter("paperId"), parameter("sessionId")]),
   ],
 }
