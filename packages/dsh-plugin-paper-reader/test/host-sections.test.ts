@@ -82,7 +82,8 @@ describe("bucketSections", () => {
       a: "introduction",
       b: "method",
       c: "results",
-      d: "discussion",
+      // No conclusion chapter: the closing discussion stands in for it.
+      d: "conclusion",
       e: "references",
       f: "appendix",
     })

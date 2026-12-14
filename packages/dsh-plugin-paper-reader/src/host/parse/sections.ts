@@ -14,7 +14,7 @@ const PATTERNS: readonly (readonly [SectionBucket, RegExp])[] = [
   ["abstract", /^abstract\b|^summary$|^要約$|^概要$/iu],
   [
     "conclusion",
-    /\bconclusions?\b|\bconcluding remarks\b|\bsummary and outlook\b|^結論$|^おわりに$|^まとめ$/iu,
+    /\bconclusions?\b|\bconcluding remarks\b|\bsummary and outlook\b|\bfuture directions?\b|\boutlook\b|\b(?:final|closing) (?:remarks|thoughts)\b|\bwrap(?:ping)?[- ]up\b|^結論$|^おわりに$|^まとめ$/iu,
   ],
   [
     "references",
@@ -151,6 +151,13 @@ export async function bucketSections(
     else if (referencesAt >= 0 && index > referencesAt) result[heading.id] = "appendix"
     else if (resultsAt >= 0 && index > resultsAt) result[heading.id] = "discussion"
     else result[heading.id] = "method"
+  }
+  // A paper without a conclusion chapter ends with its discussion: that is its conclusion.
+  if (!topLevel.some((heading) => result[heading.id] === "conclusion")) {
+    const last = [...topLevel]
+      .reverse()
+      .find((heading) => !["references", "appendix"].includes(result[heading.id] ?? ""))
+    if (last !== undefined && result[last.id] === "discussion") result[last.id] = "conclusion"
   }
   for (const [index, heading] of headings.entries()) {
     const parent = parentOf[index] ?? -1

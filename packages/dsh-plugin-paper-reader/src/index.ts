@@ -8,6 +8,7 @@ import { Config, type PaperReaderConfig } from "./config"
 import { createPaperReaderApi } from "./host/api"
 import { AudioCoordinator } from "./host/audio/coordinator"
 import { HttpTtsClient } from "./host/audio/tts-client"
+import { fixMissingConclusions } from "./host/conclusion-fix"
 import { ConsultStore } from "./host/consult"
 import type { Clock } from "./host/contract"
 import { EventBus } from "./host/events"
@@ -145,4 +146,5 @@ export async function apply(ctx: Context, config: PaperReaderConfig): Promise<vo
   void translation.resume()
   void audio.resume().catch(() => undefined)
   void backfillFigures({ store, extractPdf }).catch(() => undefined)
+  void fixMissingConclusions(store).catch(() => undefined)
 }
