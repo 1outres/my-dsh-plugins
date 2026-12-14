@@ -3,6 +3,8 @@ import type { AudioLang, TtsEngineInfo, TtsHealth } from "../../shared/audio"
 export interface SynthesisRequestItem {
   readonly id: string
   readonly text: string
+  /** Sentences that make up `text`, so the server can report where each begins. */
+  readonly parts?: readonly string[]
 }
 
 export type SynthesisResultItem =
@@ -13,6 +15,8 @@ export type SynthesisResultItem =
       readonly durationMs: number
       readonly engine: string
       readonly voice: string
+      /** Start of each part in milliseconds, when parts were sent. */
+      readonly boundariesMs?: readonly number[]
     }
   | { readonly id: string; readonly ok: false; readonly error: string }
 
@@ -135,6 +139,9 @@ export class HttpTtsClient implements TtsPort {
         durationMs: Number(result.duration_ms ?? 0),
         engine: String(result.engine ?? "unknown"),
         voice: String(result.voice ?? "default"),
+        ...(Array.isArray(result.boundaries_ms)
+          ? { boundariesMs: (result.boundaries_ms as unknown[]).map(Number) }
+          : {}),
       }
     })
   }

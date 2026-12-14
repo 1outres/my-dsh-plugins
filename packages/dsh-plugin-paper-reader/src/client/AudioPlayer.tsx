@@ -5,11 +5,15 @@ import type { PaperReaderBridge } from "./bridge"
 import {
   clipBlob,
   entryKey,
-  indexFromSentence,
   type PlayerPosition,
+  type PlayPoint,
   playable,
+  pointFromSentence,
   readSpeed,
   SPEEDS,
+  sentenceAt,
+  startOf,
+  step,
   writeSpeed,
 } from "./state/player"
 import type { SentenceViewMode } from "./state/preferences"
@@ -58,12 +62,14 @@ export function AudioPlayer(props: {
   const [detail, setDetail] = useState<AudioDetail | null>(null)
   const [playing, setPlaying] = useState(false)
   const [current, setCurrent] = useState<string | null>(null)
+  const [sentence, setSentence] = useState(0)
+  const loadedKey = useRef<string | null>(null)
   const [speed, setSpeed] = useState(() => readSpeed(browserStorage()))
   const [busy, setBusy] = useState<"generate" | "mp3" | null>(null)
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const cache = useRef(new Map<string, string>())
-  const state = useRef({ detail, view, current, speed, playing })
-  state.current = { detail, view, current, speed, playing }
+  const state = useRef({ detail, view, current, speed, playing, sentence })
+  state.current = { detail, view, current, speed, playing, sentence }
 
   useEffect(
     () =>
@@ -99,11 +105,23 @@ export function AudioPlayer(props: {
     setPlaying(false)
   }, [])
 
-  const playIndex = useCallback(
-    async (index: number): Promise<void> => {
+  const report = useCallback(
+    (entry: AudioPlaylistEntry, sentenceIndex: number): void => {
+      setSentence(sentenceIndex)
+      onPosition({
+        sentenceId: entry.sentenceIds[sentenceIndex] ?? entry.sentenceIds[0] ?? entry.sentenceId,
+        sectionId: entry.sectionId,
+        lang: entry.lang,
+      })
+    },
+    [onPosition],
+  )
+
+  const playPoint = useCallback(
+    async (point: PlayPoint | null): Promise<void> => {
       const list = playable(state.current.detail, state.current.view)
-      const entry = list[index]
-      if (entry === undefined) {
+      const entry = point === null ? undefined : list[point.index]
+      if (point === null || entry === undefined) {
         stop()
         return
       }
@@ -111,12 +129,16 @@ export function AudioPlayer(props: {
       audioRef.current = audio
       setCurrent(entryKey(entry))
       setPlaying(true)
-      onPosition({ sentenceId: entry.sentenceId, sectionId: entry.sectionId, lang: entry.lang })
+      report(entry, point.sentenceIndex)
       try {
-        audio.src = await clipUrl(entry)
+        if (loadedKey.current !== entryKey(entry)) {
+          audio.src = await clipUrl(entry)
+          loadedKey.current = entryKey(entry)
+        }
+        audio.currentTime = startOf(entry, point.sentenceIndex) / 1000
         audio.playbackRate = state.current.speed
         await audio.play()
-        const next = list[index + 1]
+        const next = list[point.index + 1]
         if (next !== undefined) void clipUrl(next).catch(() => undefined)
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return
@@ -127,7 +149,7 @@ export function AudioPlayer(props: {
         )
       }
     },
-    [clipUrl, onNotice, onPosition, stop, t],
+    [clipUrl, onNotice, report, stop, t],
   )
 
   const currentIndex = (): number => {
@@ -141,10 +163,22 @@ export function AudioPlayer(props: {
     const audio = audioRef.current ?? new Audio()
     audioRef.current = audio
     const ended = (): void => {
-      void playIndex(currentIndex() + 1)
+      void playPoint({ index: currentIndex() + 1, sentenceIndex: 0 })
+    }
+    // Follow the sentence being read inside the passage.
+    const moved = (): void => {
+      const list = playable(state.current.detail, state.current.view)
+      const entry = list[currentIndex()]
+      if (entry === undefined || loadedKey.current !== entryKey(entry)) return
+      const at = sentenceAt(entry, audio.currentTime * 1000)
+      if (at !== state.current.sentence) report(entry, at)
     }
     audio.addEventListener("ended", ended)
-    return () => audio.removeEventListener("ended", ended)
+    audio.addEventListener("timeupdate", moved)
+    return () => {
+      audio.removeEventListener("ended", ended)
+      audio.removeEventListener("timeupdate", moved)
+    }
   })
 
   useEffect(
@@ -159,14 +193,14 @@ export function AudioPlayer(props: {
 
   useEffect(() => {
     if (props.request === null) return
-    const index = indexFromSentence(
+    const point = pointFromSentence(
       state.current.detail,
       state.current.view,
       props.request.sentenceId,
     )
-    if (index < 0) onNotice("error", t("audioNothingReady"))
-    else void playIndex(index)
-  }, [props.request, playIndex, onNotice, t])
+    if (point === null) onNotice("error", t("audioNothingReady"))
+    else void playPoint(point)
+  }, [props.request, playPoint, onNotice, t])
 
   const list = playable(detail, view)
   const index = current === null ? -1 : list.findIndex((entry) => entryKey(entry) === current)
@@ -183,7 +217,7 @@ export function AudioPlayer(props: {
       void audio.play().catch(() => setPlaying(false))
       return
     }
-    void playIndex(Math.max(index, 0))
+    void playPoint({ index: Math.max(index, 0), sentenceIndex: index >= 0 ? sentence : 0 })
   }
 
   const changeSpeed = (value: number): void => {
@@ -230,8 +264,8 @@ export function AudioPlayer(props: {
           className="pr-icon-button"
           aria-label={t("audioPrevious")}
           title={t("audioPrevious")}
-          disabled={index <= 0}
-          onClick={() => void playIndex(index - 1)}
+          disabled={index < 0 || step(list, { index, sentenceIndex: sentence }, -1) === null}
+          onClick={() => void playPoint(step(list, { index, sentenceIndex: sentence }, -1))}
         >
           ⏮
         </button>
@@ -252,8 +286,8 @@ export function AudioPlayer(props: {
           className="pr-icon-button"
           aria-label={t("audioNext")}
           title={t("audioNext")}
-          disabled={index < 0 || index >= list.length - 1}
-          onClick={() => void playIndex(index + 1)}
+          disabled={index < 0 || step(list, { index, sentenceIndex: sentence }, 1) === null}
+          onClick={() => void playPoint(step(list, { index, sentenceIndex: sentence }, 1))}
         >
           ⏭
         </button>

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { readFile } from "node:fs/promises"
+import { readFile, rm } from "node:fs/promises"
 import { join } from "node:path"
 import type {
   AudioClip,
@@ -22,6 +22,8 @@ import { type TtsPort, TtsUnavailableError } from "./tts-client"
 
 interface ManifestClip {
   readonly key: string
+  /** Start of each sentence of the passage, in milliseconds. */
+  readonly boundariesMs?: readonly number[]
   readonly file: string
   readonly durationMs: number
   readonly engine: string
@@ -34,8 +36,12 @@ interface Manifest {
   failed: Record<string, { readonly key: string; readonly error: string }>
 }
 
+/** One clip to make: a passage of sentences in one language. `sentenceId` is the passage id. */
 export interface Wanted {
   readonly sentenceId: SentenceId
+  readonly sentenceIds: readonly SentenceId[]
+  /** The spoken text of each sentence; `text` joins them. */
+  readonly parts: readonly string[]
   readonly sectionId: string
   readonly lang: AudioLang
   readonly text: string
@@ -84,28 +90,80 @@ function clipKey(lang: AudioLang, text: string): string {
   return createHash("sha256").update(`${lang}\u0000${text}`).digest("hex").slice(0, 32)
 }
 
-/** Everything the paper should say, in Ochiai order, English then Japanese per sentence. */
+/** Longest passage read in one clip, in spoken characters (about 40 seconds each). */
+export const PASSAGE_LIMIT = { en: 600, ja: 280 } as const
+
+/**
+ * Everything the paper should say, in Ochiai order: passages of consecutive
+ * sentences (split at figures, equations, captions and length limits), each in
+ * English and then in Japanese.
+ */
 export function wantedClips(record: PaperReaderRecord): readonly Wanted[] {
   const wanted: Wanted[] = []
   for (const section of record.sections) {
     if (section.bucket === "references") continue
-    for (const block of section.blocks) {
-      if (block.kind !== "sentence") continue
+    let group: { id: string; role: string; en: string | null; ja: string | null }[] = []
+    const flush = (): void => {
+      if (group.length === 0) return
+      const passageId = `p-${group[0]?.id}`
       for (const lang of ["en", "ja"] as const) {
-        const text = speechText(lang === "en" ? block.en : block.ja, lang)
-        if (text !== null) {
-          wanted.push({
-            sentenceId: block.id,
-            sectionId: section.id,
-            lang,
-            text,
-            key: clipKey(lang, text),
-          })
-        }
+        const spoken = group.flatMap((sentence) => {
+          const text = speechText(lang === "en" ? sentence.en : sentence.ja, lang)
+          return text === null ? [] : [{ id: sentence.id, text }]
+        })
+        if (spoken.length === 0) continue
+        const parts = spoken.map((part) => part.text)
+        const text = parts.join(lang === "en" ? " " : "")
+        wanted.push({
+          sentenceId: passageId,
+          sentenceIds: spoken.map((part) => part.id),
+          parts,
+          sectionId: section.id,
+          lang,
+          text,
+          key: clipKey(lang, text),
+        })
       }
+      group = []
     }
+    const length = (lang: "en" | "ja"): number =>
+      group.reduce((sum, sentence) => sum + (sentence[lang]?.length ?? 0), 0)
+    for (const block of section.blocks) {
+      if (block.kind !== "sentence") {
+        flush()
+        continue
+      }
+      const last = group[group.length - 1]
+      if (
+        last !== undefined &&
+        (last.role !== block.role ||
+          length("en") + block.en.length > PASSAGE_LIMIT.en ||
+          length("ja") + (block.ja?.length ?? 0) > PASSAGE_LIMIT.ja)
+      ) {
+        flush()
+      }
+      group.push({ id: block.id, role: block.role, en: block.en, ja: block.ja })
+    }
+    flush()
   }
   return wanted
+}
+
+/** Start of each sentence: the server's measured boundaries, else shares of the spoken length. */
+export function sentenceTimings(
+  parts: readonly string[],
+  durationMs: number,
+  boundaries?: readonly number[],
+): number[] {
+  if (boundaries !== undefined && boundaries.length === parts.length) return [...boundaries]
+  const weights = parts.map((part) => part.length + 4)
+  const total = weights.reduce((sum, weight) => sum + weight, 0)
+  let start = 0
+  return weights.map((weight) => {
+    const at = Math.round((start / total) * durationMs)
+    start += weight
+    return at
+  })
 }
 
 /** Both languages are spoken by one loaded model, so mixing them costs nothing. */
@@ -256,6 +314,8 @@ export class AudioCoordinator {
       const ready = this.#valid(clip, wanted)
       return {
         sentenceId: wanted.sentenceId,
+        sentenceIds: wanted.sentenceIds,
+        timings: ready ? sentenceTimings(wanted.parts, clip.durationMs, clip.boundariesMs) : null,
         sectionId: wanted.sectionId,
         lang: wanted.lang,
         ready,
@@ -305,6 +365,15 @@ export class AudioCoordinator {
     this.#emit(paperId)
     void this.#pump()
     return (await this.detail(paperId)).progress
+  }
+
+  /** Drop a paper's audio (its text changed entirely). */
+  async forget(paperId: PaperId): Promise<void> {
+    this.cancel(paperId)
+    this.#manifests.delete(paperId)
+    this.#errors.delete(paperId)
+    await rm(this.#dir(paperId), { recursive: true, force: true })
+    this.#emit(paperId)
   }
 
   cancel(paperId: PaperId): void {
@@ -446,7 +515,11 @@ export class AudioCoordinator {
             try {
               results = await this.#deps.tts.synthesize(
                 lang,
-                batch.map((wanted) => ({ id: wanted.sentenceId, text: wanted.text })),
+                batch.map((wanted) => ({
+                  id: wanted.sentenceId,
+                  text: wanted.text,
+                  parts: wanted.parts,
+                })),
                 signal,
               )
               break
@@ -491,6 +564,7 @@ export class AudioCoordinator {
             durationMs: result.durationMs,
             engine: result.engine,
             voice: result.voice,
+            ...(result.boundariesMs === undefined ? {} : { boundariesMs: result.boundariesMs }),
           }
           delete manifest.failed[name]
         }

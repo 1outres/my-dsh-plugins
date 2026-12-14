@@ -189,6 +189,17 @@ export class PaperReaderService {
     return await this.#deps.timers.update(paperId, action)
   }
 
+  /** Read the saved PDF again with the current extractor and translate it anew. */
+  async reextract(paperId: PaperId): Promise<PaperSummary> {
+    const record = await this.#deps.opener.reparse(paperId)
+    try {
+      await this.#deps.translation.enqueue(paperId)
+    } catch (error) {
+      if (!(error instanceof PaperReaderOperationError)) throw error
+    }
+    return (this.#deps.store.get(paperId) ?? record).summary
+  }
+
   async figureImage(paperId: PaperId, figureId: string): Promise<FigureImage> {
     const record = this.record(paperId)
     const figure = record.sections

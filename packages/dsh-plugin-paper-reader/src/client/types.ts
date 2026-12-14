@@ -94,6 +94,7 @@ export interface PaperReaderRemote {
   ): Promise<RemoteResult<PaperReaderOutcome<Mp3Export>>>
   ttsHealth(): Promise<RemoteResult<PaperReaderOutcome<TtsHealth>>>
   consultTarget(paperId: PaperId): Promise<RemoteResult<PaperReaderOutcome<ConsultTarget>>>
+  reextract(paperId: PaperId): Promise<RemoteResult<PaperReaderOutcome<PaperSummary>>>
   figureImage(
     paperId: PaperId,
     figureId: string,

@@ -90,7 +90,7 @@ describe("parseDocument", () => {
     ])
   })
 
-  it("drops the paper title heading even after a leading licence note", async () => {
+  it("drops the paper title heading and a leading licence note", async () => {
     const parsed = await parseDocument({
       metadata: {
         title: "Attention Is All You Need",
@@ -108,8 +108,8 @@ describe("parseDocument", () => {
         { kind: "paragraph", text: "It has layers." },
       ],
     } as never)
+    // The licence note before the title is front matter, not the paper's content.
     expect(parsed.sections.map((section) => [section.bucket, section.originalHeading])).toEqual([
-      ["abstract", "(untitled)"],
       ["abstract", "Abstract"],
       ["method", "3 Model"],
     ])

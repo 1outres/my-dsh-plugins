@@ -170,6 +170,7 @@ export function createPaperReaderBridge(
     ttsHealth: () => call((remote) => remote.ttsHealth()),
     consultTarget: (paperId) => call((remote) => remote.consultTarget(paperId)),
     figureImage: (paperId, figureId) => call((remote) => remote.figureImage(paperId, figureId)),
+    reextract: (paperId) => call((remote) => remote.reextract(paperId)),
     setConsultSession: (paperId, sessionId) =>
       call((remote) => remote.setConsultSession(paperId, sessionId)),
     watchAudio: (paperId, onDetail, onError) =>

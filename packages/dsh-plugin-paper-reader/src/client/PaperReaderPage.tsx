@@ -67,6 +67,7 @@ export function PaperReaderPage(face: PaperReaderPageInjected) {
   const [position, setPosition] = useState<PlayerPosition | null>(null)
   const [playRequest, setPlayRequest] = useState<PlayRequest | null>(null)
   const [consultQuote, setConsultQuote] = useState<ConsultQuote | null>(null)
+  const [rereading, setRereading] = useState(false)
   const figurePaperId = paper.detail?.summary.id ?? null
   // Figure images as object URLs, one load per figure while the paper is open.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new cache for each opened paper
@@ -186,6 +187,30 @@ export function PaperReaderPage(face: PaperReaderPageInjected) {
                     onClick={() => void exportMarkdown(detail.summary.id)}
                   >
                     {exporting ? t("exporting") : t("exportMarkdown")}
+                  </button>
+                  <button
+                    type="button"
+                    className="pr-secondary"
+                    title={t("reextractHint")}
+                    disabled={rereading}
+                    onClick={() => {
+                      if (!window.confirm(t("reextractConfirm"))) return
+                      setRereading(true)
+                      setNotice(null)
+                      void bridge.reextract(detail.summary.id).then((result) => {
+                        setRereading(false)
+                        setNotice(
+                          result.status === "ok"
+                            ? { kind: "success", text: t("reextractStarted") }
+                            : {
+                                kind: "error",
+                                text: t("actionFailed", { message: result.error.message }),
+                              },
+                        )
+                      })
+                    }}
+                  >
+                    {rereading ? t("loading") : t("reextract")}
                   </button>
                   {face.openConsult !== undefined && (
                     <button

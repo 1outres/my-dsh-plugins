@@ -254,6 +254,7 @@ export function fakeBridge(overrides: Partial<PaperReaderBridge> = {}): FakeBrid
     consultTarget: unused,
     setConsultSession: unused,
     figureImage: unused,
+    reextract: unused,
     watchAudio(paperId, onDetail, onError) {
       const watch = { paperId, emit: onDetail, error: onError, stopped: false }
       audioWatches.push(watch)

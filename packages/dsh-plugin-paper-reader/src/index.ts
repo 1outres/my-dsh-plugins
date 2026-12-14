@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto"
+import { join } from "node:path"
 import type { Context } from "@deepseek-ai/cordis"
 import type {} from "@deepseek-ai/dsh-agent-default-model"
 import type {} from "@deepseek-ai/dsh-llm"
@@ -10,7 +11,9 @@ import { HttpTtsClient } from "./host/audio/tts-client"
 import { ConsultStore } from "./host/consult"
 import type { Clock } from "./host/contract"
 import { EventBus } from "./host/events"
+import { HttpOcrClient } from "./host/extract/ocr"
 import { extractPdf } from "./host/extract/pdf"
+import { createPdfExtractor } from "./host/extract/smart-pdf"
 import { enrichFromArxiv, fetchPaper, globalFetchPort, PaperSearch } from "./host/fetch"
 import { backfillFigures } from "./host/figures-backfill"
 import { PaperOpener } from "./host/open"
@@ -64,12 +67,21 @@ export async function apply(ctx: Context, config: PaperReaderConfig): Promise<vo
   })
   ctx.effect(() => () => timers.dispose(), "paper-reader: timers")
 
+  const readPdf = createPdfExtractor({
+    ocr: new HttpOcrClient(
+      () => config.ocrUrl.get(),
+      () => config.ocrTimeoutMs.get(),
+    ),
+    enabled: () => config.useOcr.get(),
+    tmpDir: join(expandHome(config.papersDir), ".paper-reader", "tmp"),
+    warn: (message) => console.warn(message),
+  })
   const opener = new PaperOpener({
     store,
     clock,
     ids: { next: () => randomUUID() },
-    fetchPaper: (url) => fetchPaper(url, globalFetchPort),
-    extractPdf,
+    fetchPaper: (url) => fetchPaper(url, globalFetchPort, readPdf),
+    extractPdf: readPdf,
     classify: () =>
       config.classificationFallback
         ? createHeadingClassifier(llm, route, config.translationTimeoutMs)

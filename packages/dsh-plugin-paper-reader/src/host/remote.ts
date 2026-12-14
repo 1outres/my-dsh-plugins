@@ -164,6 +164,11 @@ export class PaperReaderRemoteService extends TypertRemoteService implements Pap
   }
 
   @Remote
+  async reextract(paperId: PaperId): Promise<PaperReaderOutcome<PaperSummary>> {
+    return await this[API].reextract(paperId)
+  }
+
+  @Remote
   async consultTarget(paperId: PaperId): Promise<PaperReaderOutcome<ConsultTarget>> {
     return await this[API].consultTarget(paperId)
   }

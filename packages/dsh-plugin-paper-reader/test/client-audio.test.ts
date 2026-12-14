@@ -4,7 +4,15 @@ import { describe, expect, it } from "vitest"
 import { AudioPlayer } from "../src/client/AudioPlayer"
 import { en, ja } from "../src/client/i18n"
 import { SentencePair } from "../src/client/SentencePair"
-import { indexFromSentence, playable, readSpeed, writeSpeed } from "../src/client/state/player"
+import {
+  playable,
+  pointFromSentence,
+  readSpeed,
+  sentenceAt,
+  startOf,
+  step,
+  writeSpeed,
+} from "../src/client/state/player"
 import type { AudioDetail, AudioPlaylistEntry } from "../src/shared/audio"
 import { fakeBridge, memoryStorage } from "./client-support"
 
@@ -13,8 +21,22 @@ const t = (key: string, params: Record<string, unknown> = {}) =>
     String(params[name] ?? ""),
   )
 
-function entry(sentenceId: string, lang: "en" | "ja", ready = true): AudioPlaylistEntry {
-  return { sentenceId, sectionId: "s1", lang, ready, durationMs: ready ? 1000 : null, error: null }
+function entry(
+  sentenceId: string,
+  lang: "en" | "ja",
+  ready = true,
+  sentenceIds: string[] = [sentenceId],
+): AudioPlaylistEntry {
+  return {
+    sentenceId,
+    sentenceIds,
+    timings: ready ? sentenceIds.map((_id, i) => i * 1000) : null,
+    sectionId: "s1",
+    lang,
+    ready,
+    durationMs: ready ? 1000 * sentenceIds.length : null,
+    error: null,
+  }
 }
 
 const DETAIL: AudioDetail = {
@@ -50,11 +72,25 @@ describe("player playlist", () => {
     expect(playable(null, "bilingual")).toEqual([])
   })
 
-  it("starts from a sentence, or the next sentence with audio", () => {
-    expect(indexFromSentence(DETAIL, "bilingual", "b")).toBe(2)
-    expect(indexFromSentence(DETAIL, "japanese", "b")).toBe(-1)
-    expect(indexFromSentence(DETAIL, "english", "c")).toBe(2)
-    expect(indexFromSentence(DETAIL, "bilingual", "missing")).toBe(-1)
+  it("starts from a sentence, or the next passage with audio", () => {
+    expect(pointFromSentence(DETAIL, "bilingual", "b")).toEqual({ index: 2, sentenceIndex: 0 })
+    expect(pointFromSentence(DETAIL, "japanese", "b")).toBeNull()
+    expect(pointFromSentence(DETAIL, "english", "c")).toEqual({ index: 2, sentenceIndex: 0 })
+    expect(pointFromSentence(DETAIL, "bilingual", "missing")).toBeNull()
+  })
+
+  it("seeks to a sentence inside a passage and steps across passages", () => {
+    const passage = entry("p1", "en", true, ["x", "y", "z"])
+    const detail: AudioDetail = { ...DETAIL, playlist: [passage, entry("p2", "en", true, ["w"])] }
+    expect(pointFromSentence(detail, "english", "y")).toEqual({ index: 0, sentenceIndex: 1 })
+    expect(startOf(passage, 2)).toBe(2000)
+    expect(sentenceAt(passage, 0)).toBe(0)
+    expect(sentenceAt(passage, 1500)).toBe(1)
+    expect(sentenceAt(passage, 9999)).toBe(2)
+    const list = playable(detail, "english")
+    expect(step(list, { index: 0, sentenceIndex: 2 }, 1)).toEqual({ index: 1, sentenceIndex: 0 })
+    expect(step(list, { index: 1, sentenceIndex: 0 }, -1)).toEqual({ index: 0, sentenceIndex: 2 })
+    expect(step(list, { index: 1, sentenceIndex: 0 }, 1)).toBeNull()
   })
 
   it("persists only supported speeds", () => {

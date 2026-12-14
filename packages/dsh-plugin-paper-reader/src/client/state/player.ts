@@ -30,19 +30,59 @@ export function playable(
   return detail.playlist.filter((entry) => entry.ready && entryMatchesOrder(entry, order))
 }
 
-/** Index of the first playable entry of a sentence, or of the next sentence that has audio. */
-export function indexFromSentence(
+/** A place in the playlist: a passage and a sentence within it. */
+export interface PlayPoint {
+  readonly index: number
+  readonly sentenceIndex: number
+}
+
+/** Where to start for a sentence: its passage, or the next passage that has audio. */
+export function pointFromSentence(
   detail: AudioDetail | null,
   view: SentenceViewMode,
   sentenceId: string,
-): number {
+): PlayPoint | null {
   const list = playable(detail, view)
-  const direct = list.findIndex((entry) => entry.sentenceId === sentenceId)
-  if (direct >= 0 || detail === null) return direct
-  const start = detail.playlist.findIndex((entry) => entry.sentenceId === sentenceId)
-  if (start < 0) return -1
+  const direct = list.findIndex((entry) => entry.sentenceIds.includes(sentenceId))
+  if (direct >= 0) {
+    return { index: direct, sentenceIndex: list[direct]?.sentenceIds.indexOf(sentenceId) ?? 0 }
+  }
+  if (detail === null) return null
+  const start = detail.playlist.findIndex((entry) => entry.sentenceIds.includes(sentenceId))
+  if (start < 0) return null
   const later = new Set(detail.playlist.slice(start).map(entryKey))
-  return list.findIndex((entry) => later.has(entryKey(entry)))
+  const index = list.findIndex((entry) => later.has(entryKey(entry)))
+  return index < 0 ? null : { index, sentenceIndex: 0 }
+}
+
+/** The sentence being read at a time within a passage. */
+export function sentenceAt(entry: AudioPlaylistEntry, timeMs: number): number {
+  const timings = entry.timings ?? [0]
+  let current = 0
+  for (const [index, start] of timings.entries()) if (timeMs + 40 >= start) current = index
+  return Math.min(current, Math.max(0, entry.sentenceIds.length - 1))
+}
+
+/** Start time of a sentence within its passage. */
+export function startOf(entry: AudioPlaylistEntry, sentenceIndex: number): number {
+  return entry.timings?.[sentenceIndex] ?? 0
+}
+
+/** The point one sentence before or after, crossing passages. */
+export function step(
+  list: readonly AudioPlaylistEntry[],
+  point: PlayPoint,
+  delta: 1 | -1,
+): PlayPoint | null {
+  const entry = list[point.index]
+  if (entry === undefined) return null
+  const within = point.sentenceIndex + delta
+  if (within >= 0 && within < entry.sentenceIds.length) {
+    return { index: point.index, sentenceIndex: within }
+  }
+  const next = list[point.index + delta]
+  if (next === undefined) return null
+  return { index: point.index + delta, sentenceIndex: delta > 0 ? 0 : next.sentenceIds.length - 1 }
 }
 
 export function readSpeed(storage: StorageLike | undefined): number {

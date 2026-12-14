@@ -74,6 +74,7 @@ export interface PaperReaderRemoteApi {
   exportMp3(paperId: PaperId, order: AudioOrder): Promise<PaperReaderOutcome<Mp3Export>>
   ttsHealth(): Promise<PaperReaderOutcome<TtsHealth>>
   figureImage(paperId: PaperId, figureId: string): Promise<PaperReaderOutcome<FigureImage>>
+  reextract(paperId: PaperId): Promise<PaperReaderOutcome<PaperSummary>>
   consultTarget(paperId: PaperId): Promise<PaperReaderOutcome<ConsultTarget>>
   setConsultSession(paperId: PaperId, sessionId: string): Promise<PaperReaderOutcome<ConsultTarget>>
 }
@@ -101,4 +102,5 @@ export const PAPER_READER_REMOTE_METHODS = [
   "consultTarget",
   "setConsultSession",
   "figureImage",
+  "reextract",
 ] as const satisfies readonly (keyof PaperReaderRemoteApi)[]

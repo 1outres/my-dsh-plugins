@@ -13,6 +13,9 @@ export interface PaperReaderConfig {
   readonly autoGenerateAudio: { get(): boolean }
   readonly ttsBatchSize: { get(): number }
   readonly ttsTimeoutMs: { get(): number }
+  readonly useOcr: { get(): boolean }
+  readonly ocrUrl: { get(): string }
+  readonly ocrTimeoutMs: { get(): number }
   readonly consultPreset: { get(): string }
   readonly consultProvider: { get(): string }
   readonly consultModel: { get(): string }
@@ -55,6 +58,19 @@ export const Config = z.object({
     .description("Generate the read-aloud audio automatically when a translation completes.")
     .volatile(),
   ttsBatchSize: z.natural().min(1).max(32).default(8).volatile(),
+  useOcr: z
+    .boolean()
+    .default(true)
+    .description(
+      "Read PDFs with the local OCR model (paper-ocr server) instead of the PDF text layer.",
+    )
+    .volatile(),
+  ocrUrl: z
+    .string()
+    .default("http://127.0.0.1:8772")
+    .description("Base URL of the local paper-ocr server.")
+    .volatile(),
+  ocrTimeoutMs: z.natural().min(60_000).max(7_200_000).default(1_800_000).role("ms").volatile(),
   consultPreset: z
     .string()
     .default("freehand")

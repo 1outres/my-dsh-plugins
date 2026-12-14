@@ -1,6 +1,7 @@
 import type { PaperReaderRecord, PaperSection, SectionBucket } from "../../shared/model"
 import { cleanInline } from "../extract/normalize"
 import { blocksFromText } from "./blocks"
+import { dropFrontMatter } from "./front-matter"
 import { parseReferenceBlocks, splitTrailingMatter } from "./references"
 import {
   bucketSections,
@@ -104,6 +105,14 @@ export async function parseDocument(
     }
   }
   if (current.blocks.length > 0 || sourceSections.length === 0) sourceSections.push(current)
+  // Author names, affiliations, venue lines, keywords and the like are not the paper's content.
+  const kept = dropFrontMatter<SourceBlock, SourceSection>(sourceSections, (block) =>
+    block.kind === "paragraph" ? block.text : null,
+  )
+  sourceSections.splice(0, sourceSections.length, ...kept)
+  if (sourceSections.length === 0) {
+    sourceSections.push({ heading: UNTITLED_SECTION_HEADING, level: undefined, blocks: [] })
+  }
   // Appendix figure pages printed after the bibliography have no heading of their own in a PDF.
   let referencesAt = -1
   for (const [index, section] of sourceSections.entries()) {

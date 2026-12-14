@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { readFile, stat } from "node:fs/promises"
+import { readFile, rm, stat } from "node:fs/promises"
 import { join } from "node:path"
 import {
   MAX_PDF_UPLOAD_BYTES,
@@ -140,6 +140,57 @@ export class PaperOpener {
         hash,
       )
     })
+  }
+
+  /**
+   * Read a paper's saved PDF again (with the current extractor, such as OCR) and
+   * replace its sections, references and figures. Translation starts over; the
+   * title, memo and timer stay.
+   */
+  async reparse(paperId: string): Promise<PaperReaderRecord> {
+    const record = this.#deps.store.get(paperId)
+    if (record === undefined) fail("paper_not_found", "The paper is not in the library.")
+    let bytes: Uint8Array
+    try {
+      bytes = new Uint8Array(await readFile(this.#deps.store.sourcePath(paperId, "pdf")))
+    } catch {
+      fail("extraction_failed", "Only papers with a saved PDF can be read again.")
+    }
+    const document = await this.#deps.extractPdf(bytes)
+    const parsed = await parseDocument(document, this.#deps.classify())
+    const counts = countProgress(parsed.sections)
+    if (counts.total === 0) fail("extraction_failed", "No translatable body text was found.")
+    const withFigures = attachFigures(parsed.sections, document.figures ?? [])
+    const dir = this.#deps.store.figureDir(paperId)
+    await rm(dir, { recursive: true, force: true })
+    for (const figure of withFigures.files) {
+      await atomicWrite(join(dir, figure.file), figure.data).catch(() => undefined)
+    }
+    await atomicWrite(join(dir, ".checked"), "").catch(() => undefined)
+    const referenceIds = new Set(parsed.references.map((reference) => reference.id))
+    const now = this.#deps.clock.now()
+    return await this.#deps.store.update(paperId, (current) => ({
+      ...current,
+      sections: withFigures.sections,
+      references: parsed.references,
+      memo: {
+        ...current.memo,
+        q6: {
+          ...current.memo.q6,
+          referenceIds: current.memo.q6.referenceIds.filter((id) => referenceIds.has(id)),
+        },
+      },
+      translation: {
+        status: "idle",
+        ...counts,
+        attempt: 0,
+        provider: null,
+        model: null,
+        error: null,
+        updatedAt: now,
+        nextRetryAt: null,
+      },
+    }))
   }
 
   async #enrich(document: SourceDocument): Promise<SourceDocument> {

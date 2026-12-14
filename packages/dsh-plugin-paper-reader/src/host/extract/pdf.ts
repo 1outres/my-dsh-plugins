@@ -125,6 +125,27 @@ export async function extractPdf(data: Uint8Array): Promise<SourceDocument> {
   }
 }
 
+/** Render and cut out figure regions of a PDF given as bytes. */
+export async function renderPdfRegions(
+  data: Uint8Array,
+  regions: readonly FigureRegion[],
+): Promise<Awaited<ReturnType<typeof renderFigureRegions>>> {
+  if (regions.length === 0) return []
+  const document = await getDocument({
+    data: new Uint8Array(data),
+    isEvalSupported: false,
+    verbosity: 0,
+  }).promise
+  try {
+    return await renderFigureRegions(
+      document as unknown as Parameters<typeof renderFigureRegions>[0],
+      regions,
+    )
+  } finally {
+    await document.destroy()
+  }
+}
+
 /** Pure layout analysis used by extractPdf; exported for deterministic unit tests. */
 export function layoutDocument(
   pages: readonly PdfPage[],

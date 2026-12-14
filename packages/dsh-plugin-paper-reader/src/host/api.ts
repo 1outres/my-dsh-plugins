@@ -134,6 +134,12 @@ export function createPaperReaderApi(
     exportMp3: (paperId, order) => outcome(() => audio.exportMp3(paperId, order)),
     ttsHealth: () => outcome(() => audio.health()),
     figureImage: (paperId, figureId) => outcome(() => service.figureImage(paperId, figureId)),
+    reextract: (paperId) =>
+      outcome(async () => {
+        service.record(paperId)
+        await audio.forget(paperId)
+        return await service.reextract(paperId)
+      }),
     consultTarget: (paperId) =>
       outcome(() => {
         service.record(paperId)

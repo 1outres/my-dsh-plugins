@@ -32,6 +32,17 @@ the end.
 - **In the panel.** Open **Paper reader** in the sidebar panel list and enter a
   PDF path, a URL or keywords, or upload a PDF (up to 25 MiB).
 
+PDFs are read by a local layout-aware OCR model, PaddleOCR-VL-1.8 (the top of
+the OmniDocBench v1.6 leaderboard), through the `paper-ocr` server
+(`ocrUrl`, default `http://127.0.0.1:8772`; `POST /parse {path}` returns each
+page's layout blocks with labels, boxes and text). Page headers and footers are
+dropped, figures and tables are cut out at their detected boxes, and simple
+inline math becomes text. Without the server, or with `useOcr` off, the PDF text
+layer is used. Front matter that is not the paper's content (authors,
+affiliations, venue lines, CCS concepts, keywords, reference format, copyright
+notes, acknowledgments) is removed either way. **Read again** re-reads a saved
+PDF with the current extractor and translates it anew.
+
 The plugin prefers the arXiv HTML or PDF when a paper has one. A page that does
 not give the full text (a paywall) asks you for the PDF instead. Scanned PDFs
 without a text layer are not supported (no OCR).

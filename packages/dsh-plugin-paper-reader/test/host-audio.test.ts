@@ -98,14 +98,15 @@ async function settled(audio: AudioCoordinator, paperId: string): Promise<AudioD
 }
 
 describe("AudioCoordinator", () => {
-  it("lists English then Japanese per sentence, skipping references and untranslated text", async () => {
+  it("reads passages, English then Japanese, skipping references and untranslated text", async () => {
     const { record } = await setup()
     expect(
-      wantedClips(record).map((clip) => `${clip.sentenceId}:${clip.lang}:${clip.text}`),
+      wantedClips(record).map(
+        (clip) => `${clip.sentenceId}:${clip.lang}:${clip.text}:${clip.sentenceIds.join("+")}`,
+      ),
     ).toEqual([
-      "a1:en:We propose the Transformer.",
-      "a1:ja:我々は Transformer を提案する。",
-      "a2:en:It is fast.",
+      "p-a1:en:We propose the Transformer. It is fast.:a1+a2",
+      "p-a1:ja:我々は Transformer を提案する。:a1",
     ])
   })
 
@@ -114,15 +115,19 @@ describe("AudioCoordinator", () => {
     await audio.generate("paper-1")
     const detail = await settled(audio, "paper-1")
     expect(tts.calls.map((call) => call.lang)).toEqual(["en", "ja"])
-    expect(detail.progress).toMatchObject({ status: "complete", total: 3, ready: 3, failed: 0 })
-    const clip = await audio.clip("paper-1", "a1", "ja")
+    expect(detail.progress).toMatchObject({ status: "complete", total: 2, ready: 2, failed: 0 })
+    expect(tts.calls[0]?.items[0]?.parts).toEqual(["We propose the Transformer.", "It is fast."])
+    expect(detail.playlist[0]).toMatchObject({ sentenceIds: ["a1", "a2"] })
+    expect(detail.playlist[0]?.timings?.[0]).toBe(0)
+    expect(detail.playlist[0]?.timings?.[1]).toBeGreaterThan(0)
+    const clip = await audio.clip("paper-1", "p-a1", "ja")
     expect(Buffer.from(clip.dataBase64, "base64").toString()).toBe(
       "ja:我々は Transformer を提案する。",
     )
     const manifest = JSON.parse(
       await readFile(join(dir, ".paper-reader/audio/paper-1/manifest.json"), "utf8"),
     )
-    expect(Object.keys(manifest.clips).sort()).toEqual(["a1:en", "a1:ja", "a2:en"])
+    expect(Object.keys(manifest.clips).sort()).toEqual(["p-a1:en", "p-a1:ja"])
 
     await audio.generate("paper-1")
     await settled(audio, "paper-1")
@@ -144,13 +149,14 @@ describe("AudioCoordinator", () => {
     }))
     tts.engines.en = "other-engine"
     await audio.health()
-    expect((await audio.detail("paper-1")).progress).toMatchObject({ ready: 1, total: 4 })
+    // Both passages are stale: English for the engine, Japanese for its new sentence.
+    expect((await audio.detail("paper-1")).progress).toMatchObject({ ready: 0, total: 2 })
     await audio.generate("paper-1")
     const detail = await settled(audio, "paper-1")
-    expect(detail.progress).toMatchObject({ status: "complete", ready: 4 })
-    expect(tts.calls.slice(2).map((call) => call.items.map((item) => item.id))).toEqual([
-      ["a1", "a2"],
-      ["a2"],
+    expect(detail.progress).toMatchObject({ status: "complete", ready: 2 })
+    expect(tts.calls.slice(2).map((call) => `${call.lang}:${call.items[0]?.text}`)).toEqual([
+      "en:We propose the Transformer. It is fast.",
+      "ja:我々は Transformer を提案する。それは速い。",
     ])
   })
 
@@ -162,12 +168,14 @@ describe("AudioCoordinator", () => {
     // batch size 8 covers both sentences: English for a1 and a2, then Japanese for a1.
     expect(
       tts.calls.map((call) => `${call.lang}:${call.items.map((item) => item.id).join(",")}`),
-    ).toEqual(["en:a1,a2", "ja:a1"])
+    ).toEqual(["en:p-a1", "ja:p-a1"])
   })
 
   it("plans interleaved batches sentence group by sentence group", async () => {
     const wanted = (id: string, lang: "en" | "ja") => ({
       sentenceId: id,
+      sentenceIds: [id],
+      parts: [id],
       sectionId: "s",
       lang,
       text: id,
@@ -210,11 +218,11 @@ describe("AudioCoordinator", () => {
 
   it("records failed clips and retries them on the next generation", async () => {
     const { tts, audio } = await setup()
-    tts.fail = (item, lang) => (item.id === "a2" && lang === "en" ? "engine crashed" : null)
+    tts.fail = (item, lang) => (item.id === "p-a1" && lang === "en" ? "engine crashed" : null)
     await audio.generate("paper-1")
     let detail = await settled(audio, "paper-1")
-    expect(detail.progress).toMatchObject({ status: "partial", ready: 2, failed: 1 })
-    expect(detail.playlist.find((entry) => entry.sentenceId === "a2")?.error).toBe("engine crashed")
+    expect(detail.progress).toMatchObject({ status: "partial", ready: 1, failed: 1 })
+    expect(detail.playlist.find((entry) => entry.lang === "en")?.error).toBe("engine crashed")
     tts.fail = () => null
     await audio.generate("paper-1")
     detail = await settled(audio, "paper-1")
@@ -226,7 +234,7 @@ describe("AudioCoordinator", () => {
     tts.downFor = 3
     await audio.generate("paper-1")
     const detail = await settled(audio, "paper-1")
-    expect(detail.progress).toMatchObject({ status: "complete", ready: 3, error: null })
+    expect(detail.progress).toMatchObject({ status: "complete", ready: 2, error: null })
   })
 
   it("stops with an error when the server stays down", async () => {
@@ -271,10 +279,39 @@ describe("AudioCoordinator", () => {
     const bilingual = await audio.exportMp3("paper-1", "bilingual")
     expect(bilingual.path.startsWith(dir)).toBe(true)
     expect(bilingual.path.endsWith(".mp3")).toBe(true)
-    expect(bilingual).toMatchObject({ clips: 3, missing: 0 })
+    expect(bilingual).toMatchObject({ clips: 2, missing: 0 })
     const japanese = await audio.exportMp3("paper-1", "japanese")
     expect(japanese.path.endsWith(".ja.mp3")).toBe(true)
     expect(japanese.clips).toBe(1)
-    expect(tts.concats[0]?.inputs).toHaveLength(3)
+    expect(tts.concats[0]?.inputs).toHaveLength(2)
+  })
+})
+
+describe("passages", () => {
+  it("splits at limits, figures and captions, and estimates sentence starts", async () => {
+    const { sentenceTimings, PASSAGE_LIMIT } = await import("../src/host/audio/coordinator")
+    const long = "word ".repeat(Math.ceil(PASSAGE_LIMIT.en / 5) - 2).trim()
+    const record = makeRecord({
+      id: "p2",
+      sections: [
+        makeSection("s", "results", "Results", 0, [
+          sentence("x1", "First short sentence.", "一つ目。"),
+          sentence("x2", long, "二つ目。"),
+          { kind: "equation", id: "e1", text: "a=b", format: "text" },
+          sentence("x3", "After the equation.", "式の後。"),
+          {
+            kind: "sentence",
+            id: "c1",
+            role: "caption",
+            en: "Figure 1: A caption.",
+            ja: "図1: 説明。",
+          },
+        ]),
+      ],
+    })
+    const en = wantedClips(record).filter((clip) => clip.lang === "en")
+    expect(en.map((clip) => clip.sentenceIds.join("+"))).toEqual(["x1", "x2", "x3", "c1"])
+    expect(sentenceTimings(["aaaa", "bbbbbbbb"], 1200)).toEqual([0, 480])
+    expect(sentenceTimings(["a", "b"], 1000, [0, 700])).toEqual([0, 700])
   })
 })

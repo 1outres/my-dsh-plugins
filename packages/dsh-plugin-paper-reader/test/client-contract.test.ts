@@ -43,6 +43,7 @@ const EXPECTED_PARAMETERS: Record<string, readonly string[]> = {
   consultTarget: ["paperId"],
   setConsultSession: ["paperId", "sessionId"],
   figureImage: ["paperId", "figureId"],
+  reextract: ["paperId"],
 }
 
 describe("Remote contribution", () => {

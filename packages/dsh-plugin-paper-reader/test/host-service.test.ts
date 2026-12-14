@@ -147,3 +147,32 @@ describe("PaperReaderService", () => {
     await harness.translation.whenIdle()
   })
 })
+
+describe("reextract", () => {
+  it("replaces the text from the saved PDF, keeps the memo and restarts translation", async () => {
+    const { mkdtemp, rm } = await import("node:fs/promises")
+    const { tmpdir } = await import("node:os")
+    const { join } = await import("node:path")
+    const { createHarness } = await import("./host-support")
+    const { atomicWrite } = await import("../src/host/paths")
+    const root = await mkdtemp(join(tmpdir(), "pr-reextract-"))
+    try {
+      const harness = await createHarness(root)
+      const opened = await harness.service.open({ kind: "url", url: "https://example.org/p" })
+      const id = opened.record.summary.id
+      const { samplePdf } = await import("./host-support")
+      await atomicWrite(harness.store.sourcePath(id, "pdf"), samplePdf())
+      const summary = await harness.service.reextract(id)
+      expect(summary.id).toBe(id)
+      const record = harness.store.get(id)
+      expect(record?.translation.completed).toBe(0)
+      expect(record?.memo).toEqual(opened.record.memo)
+      harness.translation.dispose()
+      harness.timers.dispose()
+      harness.audio.dispose()
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    } finally {
+      await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+    }
+  })
+})

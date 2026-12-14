@@ -18,8 +18,16 @@ export interface AudioProgress {
   readonly mp3Path: string | null
 }
 
+/**
+ * One clip: a passage of consecutive sentences read in one breath, so the voice
+ * flows across sentences. `sentenceId` is the passage id; `sentenceIds` are the
+ * sentences it reads, and `timings` their start offsets within the clip.
+ */
 export interface AudioPlaylistEntry {
   readonly sentenceId: SentenceId
+  readonly sentenceIds: readonly SentenceId[]
+  /** Start of each sentence of `sentenceIds` in milliseconds; null until the clip exists. */
+  readonly timings: readonly number[] | null
   readonly sectionId: SectionId
   readonly lang: AudioLang
   readonly ready: boolean

@@ -132,6 +132,11 @@ export const en = {
   audioPlayer: "Read aloud",
   audioWaitingServer: "Waiting for the TTS server: {message}",
   consult: "Ask",
+  reextract: "Read again",
+  reextractHint:
+    "Read the saved PDF again with the OCR model; the translation and audio are made anew",
+  reextractConfirm: "Read this paper again? The translation and audio are redone; your memo stays.",
+  reextractStarted: "Reading the paper again. The translation starts over.",
   consultOpen: "Consultation chat",
   consultOpenHint: "Open this paper's consultation session without sending anything",
   consultDraft: "Write in chat",
@@ -287,6 +292,11 @@ export const ja: Record<keyof typeof en, string> = {
   audioPlayer: "読み上げ",
   audioWaitingServer: "音声サーバーの再起動を待っています: {message}",
   consult: "相談",
+  reextract: "読み直す",
+  reextractHint: "保存済みのPDFをOCRモデルで読み直します。訳と音声は作り直しになります",
+  reextractConfirm:
+    "この論文を読み直しますか？ 訳と音声は作り直しになります（メモはそのまま残ります）。",
+  reextractStarted: "読み直しました。翻訳をやり直しています。",
   consultOpen: "相談チャット",
   consultOpenHint: "この論文の相談セッションを、何も送らずに開きます",
   consultDraft: "チャットで書く",
