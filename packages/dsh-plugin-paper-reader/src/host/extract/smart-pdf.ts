@@ -14,6 +14,8 @@ export interface SmartPdfDeps {
   /** Directory the OCR server may read (under its allowed directory). */
   readonly tmpDir: string
   readonly warn?: (message: string) => void
+  /** Free GPU memory held by other local models (the TTS server) before OCR runs. */
+  readonly beforeOcr?: () => Promise<void>
 }
 
 /**
@@ -30,6 +32,7 @@ export function createPdfExtractor(
     const path = join(deps.tmpDir, `${randomUUID()}.pdf`)
     try {
       await atomicWrite(path, bytes)
+      await deps.beforeOcr?.().catch(() => undefined)
       const pages = await deps.ocr.parse(path)
       const regions: FigureRegion[] = []
       const document = ocrToDocument(pages, fromText.metadata, regions)

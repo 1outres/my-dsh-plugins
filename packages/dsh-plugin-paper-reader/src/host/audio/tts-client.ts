@@ -28,6 +28,8 @@ export interface TtsPort {
     signal?: AbortSignal,
   ): Promise<readonly SynthesisResultItem[]>
   concat(inputs: readonly string[], output: string, gapMs: number): Promise<{ durationMs: number }>
+  /** Free the server's GPU memory; the next synthesis loads the model again. */
+  unload?(): Promise<void>
 }
 
 export class TtsUnavailableError extends Error {
@@ -144,6 +146,10 @@ export class HttpTtsClient implements TtsPort {
           : {}),
       }
     })
+  }
+
+  async unload(): Promise<void> {
+    await this.#post("/unload", {})
   }
 
   async concat(

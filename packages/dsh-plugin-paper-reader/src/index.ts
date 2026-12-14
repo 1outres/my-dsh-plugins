@@ -67,7 +67,12 @@ export async function apply(ctx: Context, config: PaperReaderConfig): Promise<vo
   })
   ctx.effect(() => () => timers.dispose(), "paper-reader: timers")
 
+  const tts = new HttpTtsClient(
+    () => config.ttsUrl.get(),
+    () => config.ttsTimeoutMs.get(),
+  )
   const readPdf = createPdfExtractor({
+    beforeOcr: () => tts.unload(),
     ocr: new HttpOcrClient(
       () => config.ocrUrl.get(),
       () => config.ocrTimeoutMs.get(),
@@ -126,10 +131,7 @@ export async function apply(ctx: Context, config: PaperReaderConfig): Promise<vo
   const audio = new AudioCoordinator({
     store,
     root: expandHome(config.papersDir),
-    tts: new HttpTtsClient(
-      () => config.ttsUrl.get(),
-      () => config.ttsTimeoutMs.get(),
-    ),
+    tts,
     settings: {
       batchSize: () => config.ttsBatchSize.get(),
       autoGenerate: () => config.autoGenerateAudio.get(),

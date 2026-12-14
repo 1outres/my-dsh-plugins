@@ -34,6 +34,8 @@ const FURNITURE = new Set([
   "footer_image",
   "formula_number",
   "vision_footnote",
+  "vertical_text",
+  "content",
 ])
 const VISUALS = new Set(["image", "chart", "figure", "table"])
 const CAPTIONS = new Set([
@@ -156,8 +158,8 @@ export function ocrToDocument(
         }
         continue
       }
-      const text =
-        label === "formula" || label === "algorithm" ? block.text.trim() : plain(block.text)
+      const isFormula = label === "formula" || label === "display_formula"
+      const text = isFormula || label === "algorithm" ? block.text.trim() : plain(block.text)
       if (text === "") continue
       if (label === "doc_title") {
         title ??= text
@@ -190,7 +192,7 @@ export function ocrToDocument(
         })
         continue
       }
-      if (label === "formula") {
+      if (isFormula) {
         blocks.push({ kind: "equation", text, format: "latex" })
         continue
       }

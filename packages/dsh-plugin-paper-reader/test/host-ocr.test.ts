@@ -32,7 +32,7 @@ describe("ocrToDocument", () => {
             block("figure_title", "Figure 1: Latency over time."),
             block("table_title", "Table 1: Primitives."),
             block("table", "<table>…</table>", [55, 300, 295, 400]),
-            block("formula", "\\frac{a}{b}"),
+            block("display_formula", "\\frac{a}{b}"),
             block("formula_number", "(1)"),
             block("footer", "3"),
           ],
