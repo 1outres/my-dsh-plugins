@@ -1,6 +1,6 @@
 {
   "name": "@loutres/dsh-plugin-freehand",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "Runs DeepSeek Harness agents the Freehand way: one bash tool, a short prompt, and a context the model edits as a transcript.json file.",
   "repository": {
     "type": "git",
