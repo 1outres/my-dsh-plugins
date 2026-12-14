@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Paper reader",
+    "description": "Opens a paper from a PDF, a URL or keywords and shows it in the Ochiai reading order, each English sentence followed by its Japanese translation, with a reading timer and six memo questions you answer yourself. Saves the paper as Markdown."
+  }
+}

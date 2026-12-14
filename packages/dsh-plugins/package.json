@@ -48,6 +48,7 @@
     "@loutres/dsh-plugin-mode-memory": "workspace:*",
     "@loutres/dsh-plugin-model-picker": "workspace:*",
     "@loutres/dsh-plugin-notify": "workspace:*",
+    "@loutres/dsh-plugin-paper-reader": "workspace:*",
     "@loutres/dsh-plugin-playwright": "workspace:*",
     "@loutres/dsh-plugin-remote": "workspace:*",
     "@loutres/dsh-plugin-restart": "workspace:*",
