@@ -36,7 +36,7 @@
     "access": "public"
   },
   "engines": {
-    "dsh": ">=0.3.0-rc.1 <0.4.0",
+    "dsh": ">=0.3.0-rc.2 <0.4.0",
     "node": "^24.22.3"
   },
   "dependencies": {
@@ -47,9 +47,9 @@
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "~4.2.0",
-    "@deepseek-ai/dsh-attachment": "0.3.0-rc.1",
-    "@deepseek-ai/dsh-llm": "0.3.0-rc.1",
-    "@deepseek-ai/dsh-subprocess": "0.3.0-rc.1"
+    "@deepseek-ai/dsh-attachment": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-llm": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-subprocess": "0.3.0-rc.2"
   },
   "dsh": {
     "bundle": {
