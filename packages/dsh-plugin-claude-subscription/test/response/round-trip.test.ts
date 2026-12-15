@@ -50,6 +50,7 @@ async function replayedTurn(stored: ReturnType<typeof createAssistantMessage>) {
   const prepared = await prepareRequest(options, {
     attachments: () => undefined,
     imageAccess: () => undefined,
+    fastMode: () => false,
   })
   const frame = prepared.frames.find((candidate) => candidate.type === "assistant")
   return frame as NativeAssistantFrame

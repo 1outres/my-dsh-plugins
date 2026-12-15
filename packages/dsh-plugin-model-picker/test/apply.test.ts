@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { CONFIG_NAMESPACE } from "../src/client/config"
 import type { EffortStore } from "../src/client/efforts"
+import type { FastModeStore } from "../src/client/fast-mode"
 import { apply, inject, SEAT, SEAT_PRIORITY } from "../src/client/index"
 import { ModelPicker } from "../src/client/Picker"
 import type { TeamModeStore } from "../src/client/team"
@@ -64,9 +65,13 @@ const directoryState: ModelDirectoryState = {
   error: null,
 }
 
-function createHarness(options: { subagents?: string[]; agentTeams?: boolean } = {}) {
+function createHarness(
+  options: { subagents?: string[]; agentTeams?: boolean; fastMode?: boolean } = {},
+) {
   const effects: (() => void)[] = []
   const teamCalls: [string, boolean][] = []
+  const fastModeStatusCalls: [string, string][] = []
+  const fastModeCalls: [string, boolean][] = []
   const registrations: { options: Record<string, unknown>; component: unknown }[] = []
   const injected: string[] = []
   const locales: string[] = []
@@ -152,8 +157,24 @@ function createHarness(options: { subagents?: string[]; agentTeams?: boolean } =
         },
       },
     },
+    get: (name: string) =>
+      name === "remote.claudeSubscriptionFastMode" && options.fastMode === true
+        ? {
+            status: async (sessionId: string, model: string) => {
+              fastModeStatusCalls.push([sessionId, model])
+              return { ok: true as const, value: { supported: true, enabled: false } }
+            },
+            setEnabled: async (sessionId: string, enabled: boolean) => {
+              fastModeCalls.push([sessionId, enabled])
+              return { ok: true as const, value: enabled }
+            },
+          }
+        : undefined,
     inject: (deps: string[], callback: (scope: unknown) => void) => {
-      if (deps.includes("remote.agentTeams") && options.agentTeams !== true) return
+      const mounted = new Set(["remote"])
+      if (options.agentTeams === true) mounted.add("remote.agentTeams")
+      if (options.fastMode === true) mounted.add("remote.claudeSubscriptionFastMode")
+      if (!deps.every((dep) => mounted.has(dep))) return
       callback(ctx)
     },
   }
@@ -167,6 +188,8 @@ function createHarness(options: { subagents?: string[]; agentTeams?: boolean } =
     loads,
     selections,
     teamCalls,
+    fastModeStatusCalls,
+    fastModeCalls,
     dispose() {
       for (const dispose of effects.reverse()) dispose()
     },
@@ -182,6 +205,7 @@ type Face = {
   recent: { getSnapshot(): unknown }
   efforts: EffortStore
   team: TeamModeStore
+  fastMode: FastModeStore
 }
 
 function faceOf(harness: ReturnType<typeof createHarness>, sessionId: string): Face {
@@ -266,6 +290,36 @@ describe("model-picker client half", () => {
 
     harness.dispose()
     expect(team.getSnapshot()).toBeNull()
+  })
+
+  it("keeps Fast mode out of the seat's required services", () => {
+    expect(inject).not.toContain("remote.claudeSubscriptionFastMode")
+  })
+
+  it("offers no Fast mode switch without the claude-subscription remote face", () => {
+    const harness = createHarness()
+    apply(harness.ctx)
+
+    expect(faceOf(harness, "s1").fastMode.getSnapshot()).toBeNull()
+  })
+
+  it("reaches the Fast mode remote while claude-subscription mounts it", async () => {
+    const harness = createHarness({ fastMode: true })
+    apply(harness.ctx)
+
+    const { fastMode } = faceOf(harness, "s1")
+    const remote = fastMode.getSnapshot()
+    expect(remote).not.toBeNull()
+    await expect(remote?.status("s1", "claude-opus-5-5")).resolves.toEqual({
+      ok: true,
+      value: { supported: true, enabled: false },
+    })
+    await expect(remote?.setEnabled("s1", true)).resolves.toEqual({ ok: true, value: true })
+    expect(harness.fastModeStatusCalls).toEqual([["s1", "claude-opus-5-5"]])
+    expect(harness.fastModeCalls).toEqual([["s1", true]])
+
+    harness.dispose()
+    expect(fastMode.getSnapshot()).toBeNull()
   })
 
   it("registers its dictionary and stylesheet and removes everything on teardown", () => {

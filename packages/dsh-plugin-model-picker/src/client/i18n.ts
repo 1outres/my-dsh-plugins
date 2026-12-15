@@ -30,6 +30,10 @@ export const en: Record<string, string> = {
   "team.label": "Enable agent teamwork",
   "team.description":
     "Coordinate work and progress across agents with a shared task board for better results on complex tasks, with correspondingly higher token costs.",
+  "fast.label": "Fast mode",
+  "fast.description":
+    "Use Fast mode in this session. The setting is saved for this session and stays after DSH restarts.",
+  "fast.failed": "Could not save the Fast mode setting. Try again: {message}",
   "team.failed": "Could not confirm the agent teamwork setting was saved. Try again: {message}",
   "team.disable.title": "Disable agent teamwork?",
   "team.disable.description":
@@ -71,6 +75,10 @@ export const ja: Record<string, string> = {
   "team.label": "エージェント連携を有効にする",
   "team.description":
     "共有タスクボードで複数のエージェントの分担と進捗を調整します。複雑なタスクでより良い結果が得られますが、その分トークンのコストも高くなります。",
+  "fast.label": "高速モード",
+  "fast.description":
+    "このセッションで高速モードを使います。設定はセッションごとに保存され、DSH を再起動しても残ります。",
+  "fast.failed": "高速モードの設定を保存できませんでした。もう一度試してください: {message}",
   "team.failed":
     "エージェント連携の設定が保存されたことを確認できませんでした。もう一度試してください: {message}",
   "team.disable.title": "エージェント連携を無効にしますか？",

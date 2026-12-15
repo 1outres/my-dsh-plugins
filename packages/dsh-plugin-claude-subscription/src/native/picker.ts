@@ -23,6 +23,7 @@ interface PickerEntry {
   note: string
   /** The name came from the CLI's `default` row, which is an alias and may not name the model. */
   namedByDefaultRow: boolean
+  supportsFastMode: boolean
 }
 
 function billingRuleOf(plan: string): BillingRule {
@@ -88,6 +89,7 @@ function newEntry(row: JsonObject, route: string): PickerEntry {
     name: nameOf(row, route),
     note: isPinned(route) ? "" : UNPINNED,
     namedByDefaultRow: isDefaultRow(row),
+    supportsFastMode: row.supportsFastMode === true,
   }
 }
 
@@ -95,6 +97,10 @@ function applyRowName(entry: PickerEntry, row: JsonObject): void {
   if (!entry.namedByDefaultRow || isDefaultRow(row)) return
   entry.name = nameOf(row, entry.id)
   entry.namedByDefaultRow = false
+}
+
+function applyRowSupport(entry: PickerEntry, row: JsonObject): void {
+  if (row.supportsFastMode === true) entry.supportsFastMode = true
 }
 
 // The CLI's own wording is about this account, so it beats the seat-tier note. A billing warning
@@ -128,6 +134,7 @@ function advertisedEntries(
     const entry = entries.get(route) ?? newEntry(row, route)
     entries.set(route, entry)
     applyRowName(entry, row)
+    applyRowSupport(entry, row)
     applyBillingNote(entry, row, base, rule)
   }
   return entries
@@ -142,12 +149,15 @@ function appendPinnedRoutes(entries: Map<string, PickerEntry>, rule: BillingRule
       name: catalogName(canonical),
       note: rule.models.has(canonical) ? rule.note : "",
       namedByDefaultRow: false,
+      supportsFastMode: false,
     })
   }
 }
 
-function toDiscovered({ id, name, note }: PickerEntry): DiscoveredModel {
-  return note === "" ? { id, name } : { id, name, description: note }
+function toDiscovered({ id, name, note, supportsFastMode }: PickerEntry): DiscoveredModel {
+  return note === ""
+    ? { id, name, supportsFastMode }
+    : { id, name, description: note, supportsFastMode }
 }
 
 /**

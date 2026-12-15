@@ -1,5 +1,6 @@
 import { CONFIG_NAMESPACE } from "./config"
 import { createEffortStore } from "./efforts"
+import { createFastModeStore, isFastModeRemote } from "./fast-mode"
 import { createFavoritesStore } from "./favorites"
 import { en, ja } from "./i18n"
 import { ModelPicker } from "./Picker"
@@ -82,6 +83,13 @@ export function apply(ctx: ClientContext): void {
     scope.effect(() => team.connect(scope.remote.agentTeams), "model-picker: agent teamwork")
   })
 
+  const fastMode = createFastModeStore()
+  ctx.inject(["remote", "remote.claudeSubscriptionFastMode"], (scope) => {
+    const remote = scope.get("remote.claudeSubscriptionFastMode")
+    if (!isFastModeRemote(remote)) return
+    scope.effect(() => fastMode.connect(remote), "model-picker: fast mode")
+  })
+
   ctx.effect(
     () =>
       ctx.slots.inject(SEAT, () =>
@@ -105,6 +113,7 @@ export function apply(ctx: ClientContext): void {
                 recent,
                 efforts,
                 team,
+                fastMode,
               }
             },
           },

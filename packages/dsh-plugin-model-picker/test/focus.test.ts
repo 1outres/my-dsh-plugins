@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest"
-import { nextFocusIndex } from "../src/client/focus"
+import { fastModeTabExit, nextFocusIndex } from "../src/client/focus"
+
+describe("fastModeTabExit", () => {
+  it("goes back to the Effort row with Shift+Tab", () => {
+    expect(fastModeTabExit(true)).toBe("effort")
+  })
+
+  it("moves on to the Agent teamwork controls with Tab", () => {
+    expect(fastModeTabExit(false)).toBe("team")
+  })
+})
 
 describe("nextFocusIndex", () => {
   it("moves to the next control with Tab", () => {

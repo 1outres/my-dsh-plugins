@@ -107,7 +107,7 @@ export function TeamRow(props: TeamRowProps) {
       <div
         ref={rowRef}
         tabIndex={-1}
-        className="dsh-mp-team dsh-mp-team-confirm"
+        className="dsh-mp-team-confirm"
         role="alertdialog"
         aria-label={t("team.disable.title")}
       >
@@ -145,8 +145,8 @@ export function TeamRow(props: TeamRowProps) {
   }
 
   return (
-    <div ref={rowRef} tabIndex={-1} className="dsh-mp-team" title={t("team.description")}>
-      <span className="dsh-mp-team-label">{t("team.label")}</span>
+    <div ref={rowRef} tabIndex={-1} className="dsh-mp-switch-row" title={t("team.description")}>
+      <span className="dsh-mp-switch-row-label">{t("team.label")}</span>
       {pending && <Spinner size={12} />}
       <button
         type="button"

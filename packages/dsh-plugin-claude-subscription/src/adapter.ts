@@ -71,6 +71,11 @@ export class ClaudeSubscriptionAdapter implements LlmAdapter {
     return this.deps.imageTarget(image)
   }
 
+  async supportsFastMode(model: string): Promise<boolean> {
+    const models = await this.discovered()
+    return models.some((entry) => entry.id === model && entry.supportsFastMode)
+  }
+
   async listModels(provider: string): Promise<LlmModelInfo[]> {
     const models = await this.discovered()
     return models.map((model) => this.modelRow(provider, model))

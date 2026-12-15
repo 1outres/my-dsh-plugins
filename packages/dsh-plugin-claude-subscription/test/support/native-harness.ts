@@ -189,6 +189,7 @@ export function preparedRequest(overrides: Partial<PreparedRequest> = {}): Prepa
     toolNames: new Map(),
     sessionId: "11111111-1111-4111-8111-111111111111",
     oneShot: false,
+    fastMode: false,
     ...overrides,
   }
 }

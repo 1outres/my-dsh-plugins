@@ -22,6 +22,7 @@ export interface PrepareDeps {
   attachments: () => AttachmentReader | undefined
   /** The read-only path of an image's normalized copy, when the host can map one. */
   imageAccess: (ref: ImageAttachmentRef) => ImageAccess | undefined
+  fastMode: (sessionId: string | undefined) => boolean
 }
 
 function invalid(message: string): NativeFailure {
@@ -85,5 +86,6 @@ export async function prepareRequest(
     sessionId: conversationSessionId(system, frames),
     oneShot:
       options.purpose !== undefined && declarations.manifest.length === 0 && frames.length === 1,
+    fastMode: options.sessionId !== undefined && deps.fastMode(options.sessionId),
   }
 }

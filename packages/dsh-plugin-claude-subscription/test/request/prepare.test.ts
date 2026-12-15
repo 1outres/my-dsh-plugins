@@ -40,7 +40,11 @@ import {
 
 type Messages = GenerateOptions["messages"]
 
-const NO_ATTACHMENTS: PrepareDeps = { attachments: () => undefined, imageAccess: () => undefined }
+const NO_ATTACHMENTS: PrepareDeps = {
+  attachments: () => undefined,
+  imageAccess: () => undefined,
+  fastMode: () => false,
+}
 
 function tool(name: string, extra: Partial<ToolSchema> = {}): ToolSchema {
   return { name, description: "", parameters: { type: "object" }, ...extra }
@@ -58,7 +62,7 @@ function withReader(
   reader: AttachmentReader,
   imageAccess: PrepareDeps["imageAccess"] = () => undefined,
 ): PrepareDeps {
-  return { attachments: () => reader, imageAccess }
+  return { attachments: () => reader, imageAccess, fastMode: () => false }
 }
 
 function rejection(promise: Promise<unknown>) {
@@ -886,5 +890,60 @@ describe("images", () => {
     await rejection(prepare([user([imageBlock(ref)])], {}, withReader(failing))).toThrow(
       "store is gone",
     )
+  })
+})
+
+describe("fast mode", () => {
+  const SESSION = "11111111-1111-4111-8111-111111111111" as NonNullable<
+    GenerateOptions["sessionId"]
+  >
+
+  function depsWith(fastMode: PrepareDeps["fastMode"]): PrepareDeps {
+    return { ...NO_ATTACHMENTS, fastMode }
+  }
+
+  it("asks for fast mode when the session enabled it", async () => {
+    const prepared = await prepare(
+      [user("go")],
+      { sessionId: SESSION },
+      depsWith(() => true),
+    )
+    expect(prepared.fastMode).toBe(true)
+  })
+
+  it("stays off when the session did not enable it", async () => {
+    const prepared = await prepare(
+      [user("go")],
+      { sessionId: SESSION },
+      depsWith(() => false),
+    )
+    expect(prepared.fastMode).toBe(false)
+  })
+
+  it("asks for the state of the request own session", async () => {
+    const asked: (string | undefined)[] = []
+    await prepare(
+      [user("go")],
+      { sessionId: SESSION },
+      depsWith((sessionId) => {
+        asked.push(sessionId)
+        return true
+      }),
+    )
+    expect(asked).toEqual([SESSION])
+  })
+
+  it("stays off with no session id, and does not read the state", async () => {
+    let asked = false
+    const prepared = await prepare(
+      [user("go")],
+      {},
+      depsWith(() => {
+        asked = true
+        return true
+      }),
+    )
+    expect(prepared.fastMode).toBe(false)
+    expect(asked).toBe(false)
   })
 })

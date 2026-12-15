@@ -7,8 +7,9 @@ This plugin is unofficial. It is not affiliated with or endorsed by Anthropic.
 DSH keeps its agent loop, tools, approvals and compaction. For each model call,
 the plugin runs the official `claude` CLI once, in `-p` stream-json mode, behind a
 small relay on the loopback address. The relay lets exactly one request reach
-Anthropic and refuses every other request from that process. The CLI's own tools
-are off, so the model can only call the tools DSH offers, and DSH runs them.
+Anthropic and refuses every other request from that process, except the single
+fast mode retry described below. The CLI's own tools are off, so the model can
+only call the tools DSH offers, and DSH runs them.
 
 Install just this plugin:
 
@@ -84,6 +85,30 @@ model is listed, and the message appears on the provider's row under
 
 A pinned 1M model is sent with `[1m]`. An id the plugin does not know is sent as it
 is and reports a 200K window. An unknown id that ends in `[1m]` reports no window.
+
+## Fast mode
+
+Fast mode is a Claude speed setting that the CLI knows as `--fast-mode`. The
+plugin asks for it only when the session turned it on, and passes
+`--fast-mode on` to the CLI. The CLI then adds the beta header and the request
+field itself. A model without fast mode ignores the flag.
+
+Turn it on or off for the current session from the model picker. The setting is
+offered only for a model the CLI says has a fast mode. The choice belongs to the
+session and is kept in DSH storage, so restarting DSH keeps it.
+
+A fast mode request can be rejected with 429 or 529. The CLI then sends the same
+request once more at standard speed, with the `speed` field removed. The relay
+admits that one request and refuses every other extra one, so the call can
+finish. The retry is not counted as a blocked request. If the retry arrives with
+any other difference, or after any other status, the relay refuses it as usual.
+
+Known limits:
+
+- The flag is not in the CLI help. A CLI update can remove or rename it.
+- Fast mode needs a model that supports it. The model picker lists the setting
+  only for those models.
+- The relay allows one standard speed retry, not a general retry policy.
 
 ## Usage service
 

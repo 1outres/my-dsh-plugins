@@ -132,7 +132,15 @@ export class RelayHarness {
     policy: Partial<UpstreamPolicy> = {},
   ): Promise<Relay> {
     const relay = await startRelay(
-      { upstream, timeoutMs: 5_000, queried: [], oneShot: false, env: {}, ...options },
+      {
+        upstream,
+        timeoutMs: 5_000,
+        queried: [],
+        oneShot: false,
+        env: {},
+        allowSpeedFallback: false,
+        ...options,
+      },
       { ...DEFAULT_UPSTREAM_POLICY, ...policy },
     )
     this.#disposers.push(() => relay.close())

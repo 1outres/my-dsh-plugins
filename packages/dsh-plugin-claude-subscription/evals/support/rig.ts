@@ -163,6 +163,7 @@ export async function openRig(options: RigOptions): Promise<Rig> {
       prepareRequest(request, {
         attachments: () => options.attachments,
         imageAccess: options.imageAccess ?? (() => undefined),
+        fastMode: () => false,
       }),
     run: runNative,
     discover: discoverModels,

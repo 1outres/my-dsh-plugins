@@ -2,7 +2,8 @@ import { randomBytes } from "node:crypto"
 import { once } from "node:events"
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http"
 import type { AddressInfo, Socket } from "node:net"
-import type { CreateRelay, Relay, RelayOptions, StreamCapture } from "../contract"
+import { isDeepStrictEqual } from "node:util"
+import type { CreateRelay, JsonObject, Relay, RelayOptions, StreamCapture } from "../contract"
 import { FailureCode, NativeFailure } from "../errors"
 import type { RateLimitSnapshot } from "../usage/contract"
 import { parseRateLimitSnapshot } from "../usage/headers"
@@ -56,6 +57,16 @@ class RelayRecord {
   keepErrorBytes(chunk: Buffer): void {
     const room = ERROR_BODY_LIMIT - this.errorBody.length
     if (room > 0) this.errorBody = Buffer.concat([this.errorBody, chunk.subarray(0, room)])
+  }
+
+  reset(): void {
+    this.status = null
+    this.requestId = null
+    this.retryAfterMs = null
+    this.rateLimit = null
+    this.failure = null
+    this.unrestored = null
+    this.errorBody = Buffer.alloc(0)
   }
 }
 
@@ -118,6 +129,23 @@ function classifyRequest(request: IncomingMessage, messagesRoute: string): Reque
 
 function ignoreError(): void {}
 
+function jsonObject(payload: Buffer): JsonObject | null {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(payload.toString("utf8"))
+  } catch {
+    return null
+  }
+  return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
+    ? (parsed as JsonObject)
+    : null
+}
+
+function withoutSpeed(body: JsonObject): JsonObject {
+  const { speed: _speed, ...rest } = body
+  return rest
+}
+
 /**
  * Reads the whole request before it answers. Closing with unread bytes would
  * reset the connection, and the client could lose the answer.
@@ -137,6 +165,15 @@ function answerLocally(
     response.end(body)
   })
   request.resume()
+}
+
+function answerRead(response: ServerResponse, status: number, body = ""): void {
+  response.writeHead(status, {
+    ...(body === "" ? {} : { "Content-Type": "application/json" }),
+    "Content-Length": Buffer.byteLength(body),
+    Connection: "close",
+  })
+  response.end(body)
 }
 
 async function readBody(
@@ -176,7 +213,7 @@ async function waitForDrain(
 }
 
 class LoopbackRelay implements Relay {
-  readonly #capture: StreamCapture = new SseCapture()
+  #capture: StreamCapture = new SseCapture()
   readonly #record = new RelayRecord()
   readonly #connections = new Set<Socket>()
   readonly #options: RelayOptions
@@ -188,6 +225,10 @@ class LoopbackRelay implements Relay {
   #call: AbortController | null = null
   #exchange: Promise<void> | null = null
   #closing: Promise<void> | null = null
+  #firstFast: boolean | null = null
+  #firstPayload: JsonObject | null = null
+  #fallbackClaimed = false
+  #fallbackTaken = false
 
   constructor(options: RelayOptions, route: UpstreamRoute, gzipOrigins: readonly string[]) {
     this.#options = options
@@ -295,24 +336,91 @@ class LoopbackRelay implements Relay {
       answerLocally(request, response, 501)
     } else if (kind === "unknownRoute") {
       answerLocally(request, response, 404)
-    } else if (this.#record.cancelled || this.#record.used) {
-      this.#record.denied += 1
-      answerLocally(request, response, 400, DENIAL_BODY)
-    } else {
+    } else if (this.#record.cancelled) {
+      this.#deny(request, response)
+    } else if (!this.#record.used) {
       this.#record.used = true
-      this.#exchange = this.#serveAdmitted(request, response)
+      this.#exchange = this.#serveAdmitted(request, response, null)
+    } else if (this.#mayWaitForFallback()) {
+      const previous = this.#exchange
+      this.#exchange = this.#serveFallback(request, response, previous)
+    } else {
+      this.#deny(request, response)
     }
   }
 
+  #deny(request: IncomingMessage, response: ServerResponse): void {
+    this.#record.denied += 1
+    answerLocally(request, response, 400, DENIAL_BODY)
+  }
+
+  #mayWaitForFallback(): boolean {
+    return (
+      this.#options.allowSpeedFallback &&
+      !this.#fallbackClaimed &&
+      !this.#fallbackTaken &&
+      this.#firstFast !== false
+    )
+  }
+
+  #rememberFirst(received: Buffer): void {
+    const body = jsonObject(received)
+    this.#firstFast = body?.speed === "fast"
+    this.#firstPayload = body !== null && this.#firstFast ? withoutSpeed(body) : null
+  }
+
+  #speedFallbackEligible(received: Buffer): boolean {
+    const status = this.#record.status
+    if (status !== 429 && status !== 529) return false
+    if (this.#firstFast !== true || this.#firstPayload === null) return false
+    const body = jsonObject(received)
+    if (body === null || Object.hasOwn(body, "speed")) return false
+    return isDeepStrictEqual(body, this.#firstPayload)
+  }
+
+  async #serveFallback(
+    request: IncomingMessage,
+    response: ServerResponse,
+    previous: Promise<void> | null,
+  ): Promise<void> {
+    this.#fallbackClaimed = true
+    const control = new AbortController()
+    response.once("close", () => {
+      if (!response.writableFinished) control.abort(new LocalFailure("ClientDisconnected"))
+    })
+    let received: Buffer
+    try {
+      received = await readBody(request, control, this.#options.timeoutMs)
+    } catch {
+      response.destroy()
+      return
+    }
+    await previous
+    if (this.#record.cancelled || !this.#speedFallbackEligible(received)) {
+      this.#record.denied += 1
+      answerRead(response, 400, DENIAL_BODY)
+      return
+    }
+    this.#fallbackTaken = true
+    this.#record.reset()
+    this.#capture = new SseCapture()
+    await this.#serveAdmitted(request, response, received)
+  }
+
   /** Never rejects: a rejection here would crash the host process. */
-  async #serveAdmitted(request: IncomingMessage, response: ServerResponse): Promise<void> {
+  async #serveAdmitted(
+    request: IncomingMessage,
+    response: ServerResponse,
+    alreadyRead: Buffer | null,
+  ): Promise<void> {
     const control = new AbortController()
     this.#call = control
     response.once("close", () => {
       if (!response.writableFinished) control.abort(new LocalFailure("ClientDisconnected"))
     })
     try {
-      const received = await readBody(request, control, this.#options.timeoutMs)
+      const received = alreadyRead ?? (await readBody(request, control, this.#options.timeoutMs))
+      if (alreadyRead === null) this.#rememberFirst(received)
       const upstream = await this.#buildUpstreamRequest(request, received)
       const call = await openUpstream(this.#route, upstream, control)
       await this.#forwardResponse(call, response, control)

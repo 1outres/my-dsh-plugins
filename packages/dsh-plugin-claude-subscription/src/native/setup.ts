@@ -177,6 +177,7 @@ function handshakeRelay(deps: NativeDeps, processEnv: Env): Promise<Relay | null
     queried: [],
     oneShot: false,
     env: processEnv,
+    allowSpeedFallback: false,
   })
 }
 

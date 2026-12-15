@@ -47,22 +47,26 @@ it.
   first, inside the menu, because the shared task tools and the team
   instructions leave every later request. The question takes the focus on
   Cancel, and `Tab` moves to Disable.
+- **Fast mode**: the switch under the Effort row, shown only for a
+  `claude-subscription` model whose handshake reports Fast mode support. It
+  shows the value saved for this Session, and a press saves the opposite
+  value for this Session only. See [Fast mode](#fast-mode).
 
 Each row shows a check for the current model, the model name, and the model
 id when it differs from the name.
 
-| Key                     | Action                                             |
-| ----------------------- | -------------------------------------------------- |
-| `↑` `↓`                 | Move the highlight (wraps around)                  |
-| `PageUp` `PageDown`     | Move by one page                                   |
-| `Home` `End`            | First or last model                                |
-| `Enter`                 | Select the highlighted model                       |
-| `Ctrl+D` / `⌘D`         | Add or remove the highlighted model from favorites |
-| `Tab`                   | Search → Effort row → teamwork controls → search   |
-| `←` `→` (Effort row)    | Choose a level; `Enter` sets it                    |
-| `Space` (switch)        | Turn agent teamwork on or off                      |
-| `Shift+Tab` (in search) | Close                                              |
-| `Esc`                   | Close and return focus to the model button         |
+| Key                     | Action                                                              |
+| ----------------------- | ------------------------------------------------------------------- |
+| `↑` `↓`                 | Move the highlight (wraps around)                                   |
+| `PageUp` `PageDown`     | Move by one page                                                    |
+| `Home` `End`            | First or last model                                                 |
+| `Enter`                 | Select the highlighted model                                        |
+| `Ctrl+D` / `⌘D`         | Add or remove the highlighted model from favorites                  |
+| `Tab`                   | Search → Effort row → Fast mode switch → teamwork controls → search |
+| `←` `→` (Effort row)    | Choose a level; `Enter` sets it                                     |
+| `Space` (switch)        | Turn Fast mode or agent teamwork on or off                          |
+| `Shift+Tab` (in search) | Close                                                               |
+| `Esc`                   | Close and return focus to the model button                          |
 
 `Ctrl+D` replaces the browser's bookmark shortcut only while the menu is open.
 
@@ -92,6 +96,22 @@ Only selections made in this picker count.
 A favorite or recent model whose provider is gone disappears from the menu but
 stays saved, and comes back when the provider does.
 
+## Fast mode
+
+The picker can turn Fast mode on and off for the `claude-subscription`
+models of a Session. The switch appears under the Effort row only when all of
+these hold:
+
+- `@loutres/dsh-plugin-claude-subscription` is loaded and mounts its
+  `claudeSubscriptionFastMode` remote face.
+- The current model belongs to the `claude-subscription` provider.
+- The plugin's handshake reports that the model supports Fast mode.
+
+The value is saved per Session in the claude-subscription plugin's host
+storage, not in this plugin, so it stays after DSH restarts. Without that
+plugin, with another provider, or with a model that has no Fast mode, the row
+is not shown and the menu looks as before.
+
 ## How it works
 
 1. The browser half registers the composer seat `conversation.input.model` at
@@ -110,7 +130,11 @@ stays saved, and comes back when the provider does.
    draws the switch itself. It reads the Session's `agentTeam` and
    `modelSelection` projections and saves through `remote.agentTeams`, like
    `@deepseek-ai/dsh-client-ui-agent-team`.
-5. The host half only declares the `favorites` schema and turns off the
+5. Fast mode comes from `@loutres/dsh-plugin-claude-subscription`, which
+   mounts the `claudeSubscriptionFastMode` remote face. The browser half asks
+   for that face below the seat registration and connects the switch only
+   while the face is up, so a profile without the plugin keeps the picker.
+6. The host half only declares the `favorites` schema and turns off the
    generated Settings page.
 
 The picker copies the shipped selector's trigger, compact icon display, locked
@@ -129,5 +153,7 @@ only theme tokens with the host.
 - `ctx.modelDirectories` is not a catalogued Harness service. If a Harness
   update removes it, the plugin stays inactive and the shipped selector is
   shown.
+- Fast mode needs `@loutres/dsh-plugin-claude-subscription`. Without it, or
+  for any other provider, the switch is not shown.
 - The list is not virtualized; a few hundred models render without delay.
 - English only.

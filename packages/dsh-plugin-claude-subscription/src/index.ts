@@ -5,6 +5,9 @@ import type { LlmConfigurableProvider } from "@deepseek-ai/dsh-llm"
 import { ClaudeSubscriptionAdapter } from "./adapter"
 import { Config, type ParsedConfig, readSettings } from "./config"
 import { type NativeDeps, PROVIDER_ID } from "./contract"
+import { FAST_MODE_DOMAIN } from "./fast-mode/domain"
+import { ClaudeSubscriptionFastModeService } from "./fast-mode/service"
+import { createFastModeStore, type FastModeTable } from "./fast-mode/store"
 import { runNative } from "./native/run"
 import { discoverModels } from "./native/setup"
 import { systemTimers } from "./native/timers"
@@ -18,7 +21,7 @@ import { ClaudeSubscriptionUsageService } from "./usage/service"
 
 export { Config }
 export const name = PROVIDER_ID
-export const inject = ["llm", "subprocess"]
+export const inject = ["llm", "subprocess", "storageDomain"]
 
 const DISPLAY_NAME = "Claude Subscription"
 
@@ -42,6 +45,19 @@ interface ToolPathMapper {
   processPathFromHostPath(hostPath: string): string | undefined
 }
 
+interface FastModeDomain {
+  table(name: "fast_mode"): FastModeTable
+  close(): Promise<void>
+}
+
+interface StorageDomainLike {
+  open(spec: typeof FAST_MODE_DOMAIN): Promise<FastModeDomain>
+}
+
+interface HostServices {
+  readonly storageDomain: StorageDomainLike
+}
+
 function imageAccessOf(ctx: Context, ref: ImageAttachmentRef): ImageAccess | undefined {
   const hostPath = ctx.get("attachments")?.imageHostPath(ref)
   if (hostPath === undefined) return undefined
@@ -50,7 +66,8 @@ function imageAccessOf(ctx: Context, ref: ImageAttachmentRef): ImageAccess | und
   return readonlyPath === undefined ? undefined : { readonlyPath }
 }
 
-export function apply(ctx: Context, config: ParsedConfig): void {
+export async function apply(ctx: Context, config: ParsedConfig): Promise<void> {
+  const services = ctx as unknown as HostServices
   const entry: LlmConfigurableProvider = {
     provider: PROVIDER_ID,
     displayName: DISPLAY_NAME,
@@ -59,6 +76,9 @@ export function apply(ctx: Context, config: ParsedConfig): void {
   }
   const directory = ctx.llm.registerConfigurableProviders([entry])
   const usage = new ClaudeSubscriptionUsageService(ctx, (signal) => runUsageReport(native, signal))
+  const domain = await services.storageDomain.open(FAST_MODE_DOMAIN)
+  ctx.effect(() => () => domain.close(), "claude-subscription: fast mode domain")
+  const store = createFastModeStore(domain.table("fast_mode"))
   const native: NativeDeps = {
     subprocess: ctx.subprocess,
     createRelay,
@@ -71,26 +91,29 @@ export function apply(ctx: Context, config: ParsedConfig): void {
   }
   let reported: string | undefined
 
-  ctx.llm.registerAdapter(
-    [PROVIDER_ID],
-    new ClaudeSubscriptionAdapter({
-      prepare: (options) =>
-        prepareRequest(options, {
-          attachments: () => ctx.get("attachments"),
-          imageAccess: (ref) => imageAccessOf(ctx, ref),
-        }),
-      run: runNative,
-      discover: discoverModels,
-      modelInfo,
-      imageTarget: imageRequestTarget,
-      projectionOf,
-      native,
-      reportDiscovery: (error) => {
-        if (error === reported) return
-        reported = error
-        directory.replace([error === undefined ? entry : { ...entry, error }])
-      },
-      warn: (message) => ctx.logger.warn(message),
-    }),
-  )
+  const adapter = new ClaudeSubscriptionAdapter({
+    prepare: (options) =>
+      prepareRequest(options, {
+        attachments: () => ctx.get("attachments"),
+        imageAccess: (ref) => imageAccessOf(ctx, ref),
+        fastMode: (sessionId) => sessionId !== undefined && store.enabled(sessionId),
+      }),
+    run: runNative,
+    discover: discoverModels,
+    modelInfo,
+    imageTarget: imageRequestTarget,
+    projectionOf,
+    native,
+    reportDiscovery: (error) => {
+      if (error === reported) return
+      reported = error
+      directory.replace([error === undefined ? entry : { ...entry, error }])
+    },
+    warn: (message) => ctx.logger.warn(message),
+  })
+  ctx.llm.registerAdapter([PROVIDER_ID], adapter)
+  new ClaudeSubscriptionFastModeService(ctx, {
+    store,
+    supports: (model) => adapter.supportsFastMode(model),
+  })
 }

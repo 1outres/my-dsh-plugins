@@ -60,6 +60,7 @@ export interface PreparedRequest {
   sessionId: string
   /** A title or compaction call with no tools and one frame. It is never replayed. */
   oneShot: boolean
+  fastMode: boolean
 }
 
 export interface NativeUsage extends JsonObject {
@@ -99,6 +100,7 @@ export interface RelayOptions {
   oneShot: boolean
   /** Read for the proxy variables and `CLAUDE_CODE_GZIP_REQUEST_BODIES`. */
   env: Env
+  allowSpeedFallback: boolean
 }
 
 /**
@@ -194,6 +196,7 @@ export interface DiscoveredModel {
   id: string
   name: string
   description?: string
+  supportsFastMode: boolean
 }
 
 /** Adapter-private data stored in a DSH `ReplayEnvelope.response`. */

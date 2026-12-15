@@ -15,8 +15,16 @@ import {
 import { createPortal } from "react-dom"
 import { refKey } from "./config"
 import type { EffortStore } from "./efforts"
+import { FastModeRow } from "./FastModeRow"
+import {
+  type FastModeStatus,
+  type FastModeStore,
+  fastModeModel,
+  loadFastModeStatus,
+  settleFastModeToggle,
+} from "./fast-mode"
 import type { FavoritesStore } from "./favorites"
-import { nextFocusIndex } from "./focus"
+import { fastModeTabExit, nextFocusIndex } from "./focus"
 import {
   IconCheck,
   IconChevronDown,
@@ -70,6 +78,7 @@ export interface PickerProps {
   efforts: EffortStore
   /** Saves the Agent teamwork selection while the Host offers it. */
   team?: TeamModeStore
+  fastMode?: FastModeStore
   /** Standard Session-scope props of the slot runtime. */
   sessionId?: string
   useProjection?: (key: string) => unknown
@@ -127,6 +136,69 @@ function TeamSection(props: TeamSectionProps) {
       locked={locked}
       reportFailure={reportFailure}
       restoreFocus={restoreFocus}
+      onKeyDown={onKeyDown}
+      t={t}
+    />
+  )
+}
+
+interface FastModeSectionProps {
+  sessionId: string
+  fastMode: FastModeStore
+  selection: ModelSelection | null
+  locked: boolean
+  reportFailure: (message: string) => void
+  onKeyDown: (event: ReactKeyboardEvent) => void
+  t: Translate
+}
+
+function FastModeSection(props: FastModeSectionProps) {
+  const { sessionId, fastMode, selection, locked, reportFailure, onKeyDown, t } = props
+  const remote = useObservable(fastMode)
+  const model = fastModeModel(selection)
+  const [loaded, setLoaded] = useState<{ model: string; status: FastModeStatus } | null>(null)
+  const [pending, setPending] = useState(false)
+
+  useEffect(() => {
+    setLoaded(null)
+    if (remote === null || model === null) return
+    let live = true
+    loadFastModeStatus(remote.status(sessionId, model)).then((next) => {
+      if (live && next !== null) setLoaded({ model, status: next })
+    })
+    return () => {
+      live = false
+    }
+  }, [remote, sessionId, model])
+
+  const status = loaded !== null && loaded.model === model ? loaded.status : null
+  if (remote === null || status === null) return null
+
+  const toggle = () => {
+    setPending(true)
+    settleFastModeToggle(remote.setEnabled(sessionId, !status.enabled)).then((outcome) => {
+      setPending(false)
+      if (outcome.kind === "failed") {
+        reportFailure(t("fast.failed", { message: outcome.message }))
+        return
+      }
+      setLoaded((previous) =>
+        previous === null || previous.model !== model
+          ? previous
+          : {
+              model,
+              status: { supported: previous.status.supported, enabled: outcome.enabled },
+            },
+      )
+    })
+  }
+
+  return (
+    <FastModeRow
+      status={status}
+      pending={pending}
+      locked={locked}
+      onToggle={toggle}
       onKeyDown={onKeyDown}
       t={t}
     />
@@ -214,7 +286,7 @@ function PickerToast(props: { text: string; anchor: Element | null; onDone: () =
  */
 export function ModelPicker(props: PickerProps) {
   const { locked, available, directory, load, select, favorites, recent, efforts, t } = props
-  const { team, sessionId, useProjection, useSessions } = props
+  const { team, fastMode, sessionId, useProjection, useSessions } = props
   const state = useObservable(directory)
   const favoriteRefs = useObservable(favorites)
   const recentRefs = useObservable(recent)
@@ -238,6 +310,7 @@ export function ModelPicker(props: PickerProps) {
   const listRef = useRef<HTMLDivElement>(null)
   const footerRef = useRef<HTMLFieldSetElement>(null)
   const teamRef = useRef<HTMLDivElement>(null)
+  const fastModeRef = useRef<HTMLDivElement>(null)
   const rowRefs = useRef<(HTMLButtonElement | null)[]>([])
   const chipRefs = useRef<(HTMLButtonElement | null)[]>([])
   const id = useId()
@@ -424,6 +497,17 @@ export function ModelPicker(props: PickerProps) {
     const checked = chips.find((chip) => chip.getAttribute("aria-pressed") === "true")
     const target = checked ?? chips[0]
     if (target !== undefined) target.focus()
+    else focusFastMode()
+  }
+
+  const fastModeControls = () =>
+    Array.from(fastModeRef.current?.querySelectorAll("button") ?? []).filter(
+      (control) => !control.disabled,
+    )
+
+  const focusFastMode = () => {
+    const first = fastModeControls()[0]
+    if (first !== undefined) first.focus()
     else focusTeam()
   }
 
@@ -437,6 +521,20 @@ export function ModelPicker(props: PickerProps) {
     const first = teamControls()[0]
     if (first !== undefined) first.focus()
     else searchRef.current?.focus()
+  }
+
+  const onFastModeKeyDown = (event: ReactKeyboardEvent) => {
+    if (event.nativeEvent.isComposing || event.key !== "Tab") return
+    event.preventDefault()
+    const controls = fastModeControls()
+    const current = controls.indexOf(document.activeElement as HTMLButtonElement)
+    const next = nextFocusIndex(current, controls.length, event.shiftKey)
+    if (next !== null) {
+      controls[next]?.focus()
+      return
+    }
+    if (fastModeTabExit(event.shiftKey) === "effort") focusEffort()
+    else focusTeam()
   }
 
   const onTeamKeyDown = (event: ReactKeyboardEvent) => {
@@ -608,6 +706,7 @@ export function ModelPicker(props: PickerProps) {
     if (menuRef.current?.contains(target) !== true) return
     if (footerRef.current?.contains(target) === true) return
     if (teamRef.current?.contains(target) === true) return
+    if (fastModeRef.current?.contains(target) === true) return
     const move = (delta: number, wrap: boolean) => {
       event.preventDefault()
       if (rows.length > 0) highlight(stepIndex(activeIndex, delta, rows.length, wrap))
@@ -681,7 +780,7 @@ export function ModelPicker(props: PickerProps) {
         return
       case "Tab":
         event.preventDefault()
-        focusTeam()
+        focusFastMode()
         return
     }
   }
@@ -997,6 +1096,19 @@ export function ModelPicker(props: PickerProps) {
                   })}
                 </div>
               </fieldset>
+            )}
+            {fastMode !== undefined && sessionId !== undefined && (
+              <div ref={fastModeRef} className="dsh-mp-fast-mode-section">
+                <FastModeSection
+                  sessionId={sessionId}
+                  fastMode={fastMode}
+                  selection={current}
+                  locked={locked || busy}
+                  reportFailure={showToast}
+                  onKeyDown={onFastModeKeyDown}
+                  t={t}
+                />
+              </div>
             )}
             {team !== undefined && sessionId !== undefined && useProjection !== undefined && (
               <div ref={teamRef} className="dsh-mp-team-section">

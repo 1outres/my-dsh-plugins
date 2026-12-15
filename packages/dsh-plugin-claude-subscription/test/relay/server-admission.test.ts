@@ -32,6 +32,7 @@ describe("createRelay", () => {
       queried: [],
       oneShot: false,
       env: {},
+      allowSpeedFallback: false,
     })
     const other = await createRelay({
       upstream: peer.url,
@@ -39,6 +40,7 @@ describe("createRelay", () => {
       queried: [],
       oneShot: false,
       env: {},
+      allowSpeedFallback: false,
     })
     try {
       expect(relay.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/admit\/[\w-]{43}$/)
@@ -51,7 +53,14 @@ describe("createRelay", () => {
   it.each(["http://api.anthropic.com", "https://user:hunter2@api.anthropic.com"])(
     "rejects the upstream %s",
     async (upstream) => {
-      const created = createRelay({ upstream, timeoutMs: 1, queried: [], oneShot: false, env: {} })
+      const created = createRelay({
+        upstream,
+        timeoutMs: 1,
+        queried: [],
+        oneShot: false,
+        env: {},
+        allowSpeedFallback: false,
+      })
       await expect(created).rejects.toBeInstanceOf(NativeFailure)
       await expect(created).rejects.toMatchObject({ code: FailureCode.relayError })
     },
@@ -70,6 +79,7 @@ describe("createRelay", () => {
       queried: [],
       oneShot: false,
       env: { HTTPS_PROXY: "socks5://user:hunter2@proxy.test:1080" },
+      allowSpeedFallback: false,
     })
     await expect(created).rejects.toMatchObject({ code: FailureCode.relayError })
     await expect(created).rejects.not.toThrow("hunter2")

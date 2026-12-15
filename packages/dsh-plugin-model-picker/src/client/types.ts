@@ -145,6 +145,7 @@ export interface ClientContext {
   effect(effect: () => (() => void) | undefined, label?: string): void
   /** Run `callback` in a scope that lives while every named service is up. */
   inject(deps: string[], callback: (scope: ClientContext) => void): void
+  get(name: string): unknown
   remote: RemoteFaces
   slots: SlotsService
   locale: LocaleService

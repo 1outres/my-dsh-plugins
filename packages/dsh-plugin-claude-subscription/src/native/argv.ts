@@ -47,6 +47,7 @@ export function turnArgv(
     // The CLI adds a per-turn effort message at its own level unless told, and that message
     // overrides `output_config.effort` from the extra body.
     ...(request.effort === undefined ? [] : ["--effort", request.effort]),
+    ...(request.fastMode ? ["--fast-mode", "on"] : []),
     // One CLI session per conversation: the session id names a scratchpad directory near the top
     // of every request, so a new id per spawn would move the cache prefix.
     "--session-id",

@@ -119,6 +119,22 @@ describe("runNative", () => {
       ])
     })
 
+    it("adds --fast-mode on when the request asks for fast mode", async () => {
+      const created = clean()
+      await run(created, preparedRequest({ fastMode: true }))
+      const argv = created.invocations()[0]?.argv ?? []
+      expect(argv.slice(argv.indexOf("--fast-mode"), argv.indexOf("--fast-mode") + 2)).toEqual([
+        "--fast-mode",
+        "on",
+      ])
+    })
+
+    it("passes no fast mode flag by default", async () => {
+      const created = clean()
+      await run(created)
+      expect(created.invocations()[0]?.argv).not.toContain("--fast-mode")
+    })
+
     it("spawns through the seam with the agreed stdio", async () => {
       const created = clean()
       await run(created)
@@ -278,6 +294,13 @@ describe("runNative", () => {
         oneShot: true,
       })
       expect(options?.env).toEqual(created.deps.processEnv())
+      expect(options?.allowSpeedFallback).toBe(false)
+    })
+
+    it("allows the standard speed retry only for a fast mode request", async () => {
+      const created = clean()
+      await run(created, preparedRequest({ fastMode: true }))
+      expect(created.relay.options[0]?.allowSpeedFallback).toBe(true)
     })
   })
 

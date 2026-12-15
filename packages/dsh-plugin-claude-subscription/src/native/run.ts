@@ -59,6 +59,7 @@ async function openRelay(request: PreparedRequest, context: TurnContext): Promis
       queried: context.queried,
       oneShot: request.oneShot,
       env: context.processEnv,
+      allowSpeedFallback: request.fastMode,
     })
   } catch (error) {
     if (error instanceof NativeFailure) throw error

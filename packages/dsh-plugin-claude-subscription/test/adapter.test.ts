@@ -25,6 +25,7 @@ const PREPARED: PreparedRequest = {
   toolNames: new Map([["probe", "probe"]]),
   sessionId: "session",
   oneShot: false,
+  fastMode: false,
 }
 
 const OPTIONS: GenerateOptions = { provider: ROUTE, model: "opus", messages: [] }
@@ -92,8 +93,8 @@ describe("ClaudeSubscriptionAdapter", () => {
     native = { settings: () => settings } as unknown as NativeDeps
     discover = vi.fn<AdapterDeps["discover"]>(
       async (): Promise<DiscoveredModel[]> => [
-        { id: "opus", name: "Opus 5.5", description: "usage credits" },
-        { id: "sonnet", name: "Sonnet 5.5" },
+        { id: "opus", name: "Opus 5.5", description: "usage credits", supportsFastMode: true },
+        { id: "sonnet", name: "Sonnet 5.5", supportsFastMode: false },
       ],
     )
     reportDiscovery = vi.fn<AdapterDeps["reportDiscovery"]>()
@@ -126,6 +127,26 @@ describe("ClaudeSubscriptionAdapter", () => {
       expect(call.model).toEqual(modelInfoFake(ROUTE, "opus"))
       const chunks = await collect(call.stream(OPTIONS))
       expect(chunks.at(-1)).toMatchObject({ type: "finish", reason: { kind: "stop" } })
+    })
+  })
+
+  describe("supportsFastMode", () => {
+    it("is true for a model the handshake marked as supported", async () => {
+      await expect(adapter().supportsFastMode("opus")).resolves.toBe(true)
+    })
+
+    it("is false for a model the handshake did not mark", async () => {
+      await expect(adapter().supportsFastMode("sonnet")).resolves.toBe(false)
+    })
+
+    it("is false for a model the picker does not list", async () => {
+      await expect(adapter().supportsFastMode("claude-unknown")).resolves.toBe(false)
+    })
+
+    it("keeps the discovery failure for the next call", async () => {
+      const failure = new NativeFailure("Not logged in", FailureCode.invalidCredential)
+      discover.mockRejectedValueOnce(failure)
+      await expect(adapter().supportsFastMode("opus")).rejects.toBe(failure)
     })
   })
 

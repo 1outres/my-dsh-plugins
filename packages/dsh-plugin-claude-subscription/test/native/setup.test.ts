@@ -566,3 +566,55 @@ describe("setup probes", () => {
     })
   })
 })
+
+describe("fast mode support of the picker", () => {
+  const harnesses: NativeHarness[] = []
+
+  function discover(models: unknown) {
+    const created = nativeHarness({ scenario: { ...PRO, models } })
+    harnesses.push(created)
+    return discoverModels(created.deps)
+  }
+
+  afterEach(async () => {
+    await Promise.all(harnesses.splice(0).map((created) => created.dispose()))
+  })
+
+  it("marks a model whose handshake row supports fast mode", async () => {
+    const models = await discover([
+      {
+        value: "opus",
+        resolvedModel: "claude-opus-5-5",
+        supportsFastMode: true,
+        displayName: "Opus",
+        description: "Opus 5.5 · Best for everyday, complex tasks",
+      },
+    ])
+    expect(byId(models)["claude-opus-5-5[1m]"]?.supportsFastMode).toBe(true)
+  })
+
+  it("leaves a model without the flag unsupported", async () => {
+    const models = await discover([
+      {
+        value: "sonnet",
+        resolvedModel: "claude-sonnet-5",
+        supportsFastMode: false,
+        displayName: "Sonnet",
+        description: "Sonnet 5 · Efficient for routine tasks",
+      },
+    ])
+    expect(byId(models)["claude-sonnet-5[1m]"]?.supportsFastMode).toBe(false)
+  })
+
+  it("does not mark a pinned route the CLI did not send", async () => {
+    const models = await discover([
+      {
+        value: "sonnet",
+        resolvedModel: "claude-sonnet-5",
+        displayName: "Sonnet",
+        description: "Sonnet 5 · Efficient for routine tasks",
+      },
+    ])
+    expect(byId(models)["claude-opus-5-5[1m]"]?.supportsFastMode).toBe(false)
+  })
+})
