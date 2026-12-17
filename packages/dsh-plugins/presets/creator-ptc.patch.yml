@@ -1,5 +1,5 @@
 # Agent preset "Creator (PTC)": the shipped Creator preset (`cordis`) with PTC
-# tool execution. Copied verbatim from @deepseek-ai/dsh-web-app 0.3.0-rc.3
+# tool execution. Copied verbatim from @deepseek-ai/dsh-web-app 0.3.0-rc.4
 # presets/cordis.patch.yml; the only addition is the `tool-registry-ptc` row
 # before `present`, placed as in the shipped PTC preset. A preset cannot
 # inherit from another, so the child list is restated in full. Re-copy the list
