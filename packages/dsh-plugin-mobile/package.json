@@ -1,6 +1,6 @@
 {
   "name": "@loutres/dsh-plugin-mobile",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "description": "Adds phone refinements to the DeepSeek Harness Web UI and makes it an installable app with an offline page and push notifications.",
   "repository": {
     "type": "git",

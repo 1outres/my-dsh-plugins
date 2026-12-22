@@ -1,6 +1,6 @@
 {
   "name": "@loutres/dsh-plugin-model-picker",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "description": "Replaces the DeepSeek Harness composer model selector with a searchable one that lists favorites and recent models first.",
   "repository": {
     "type": "git",
