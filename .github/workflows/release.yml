@@ -27,7 +27,6 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-          registry-url: https://registry.npmjs.org
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
@@ -50,11 +49,4 @@ jobs:
           exit "$status"
 
       - name: Publish to npm
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "::error::The NPM_TOKEN repository secret is not set."
-            exit 1
-          fi
-          pnpm -r publish --access public --no-git-checks --provenance
+        run: pnpm -r publish --access public --no-git-checks --provenance
