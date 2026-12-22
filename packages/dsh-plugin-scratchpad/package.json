@@ -1,6 +1,6 @@
 {
   "name": "@loutres/dsh-plugin-scratchpad",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "description": "Opens DeepSeek Harness sessions in new empty scratch directories, each registered as its own workspace and moved aside when archived.",
   "repository": {
     "type": "git",
