@@ -1,4 +1,7 @@
+import { settingsEn, settingsJa } from "./settings/settings-i18n"
+
 export const en: Record<string, string> = {
+  ...settingsEn,
   title: "Bash",
   "state.done": "Done",
   "state.failed": "Failed",
@@ -40,9 +43,14 @@ export const en: Record<string, string> = {
   "kind.assistant": "Model",
   "kind.commands": "Commands",
   "kind.output": "Output",
+  "notice.switched":
+    "{preset} is not recommended for this model, so this session switched to {target}.",
+  "notice.warning": "{preset} is not recommended for this model.",
+  "notice.close": "Close",
 }
 
 export const ja: Record<string, string> = {
+  ...settingsJa,
   title: "Bash",
   "state.done": "完了",
   "state.failed": "失敗",
@@ -84,4 +92,7 @@ export const ja: Record<string, string> = {
   "kind.assistant": "モデル",
   "kind.commands": "コマンド",
   "kind.output": "出力",
+  "notice.switched": "{preset} はこのモデルでは推奨されないため、{target}に切り替えました",
+  "notice.warning": "{preset} はこのモデルでは推奨されません",
+  "notice.close": "閉じる",
 }

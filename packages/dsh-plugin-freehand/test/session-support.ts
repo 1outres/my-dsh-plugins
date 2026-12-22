@@ -34,6 +34,7 @@ export function fakeSession(nodes: readonly SurfaceNode[], extra: readonly Sessi
   const own = () => [...events.values()].sort((left, right) => left.seq - right.seq)
   return {
     id: "s1",
+    header: { id: "s1" },
     surface: { nodes: nodes.map((node) => node.seq), replaceGeneration: 0, contentGeneration: 0 },
     eventAt: (seq: number) => events.get(seq),
     ownEvents: own,

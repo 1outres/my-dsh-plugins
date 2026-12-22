@@ -26,6 +26,7 @@ import { type BashCallPorts, createBashTool } from "./bash-tool"
 import { type BridgeCallHandle, createBridge } from "./bridge"
 import { bridgeTools } from "./bridge-dispatch"
 import { BridgeProvider } from "./bridge-provider"
+import { isSubagentChild } from "./child"
 import { runCommand } from "./command"
 import { gatherContextBlock } from "./context-block"
 import { editBatch } from "./edit-batch"
@@ -33,6 +34,7 @@ import { type CreatorVariant, harnessFactsOf } from "./harness"
 import type { HostPorts } from "./host"
 import { imageSupport, importImage } from "./images"
 import { statusLine, usageProjection } from "./meter"
+import { createModelGuard } from "./model-guard"
 import { type FailureKey, FailureNotices } from "./notices"
 import { messageOf, readCommandOutput } from "./output"
 import { progressProjection } from "./progress"
@@ -164,7 +166,7 @@ export async function wireAgentEntry(
         pathsOf(wiring, agent.session).directory,
       ),
       agent.ctx.tools.register(tool),
-      shadowAgentContexts(agent.ctx.systemPrompt),
+      ...(isSubagentChild(agent) ? [] : [shadowAgentContexts(agent.ctx.systemPrompt)]),
     ]
     return () => {
       for (const release of releases) release()
@@ -209,6 +211,14 @@ export async function wireAgentEntry(
       syncTranscript: (agent, signal) => syncBeforeStep(wiring, agent, signal),
       interruptMessage: (agent, step) => interruptNote(wiring, agent, step),
       progressMessage: (agent) => progressMessage(wiring, agent),
+    }),
+    { prepend: true },
+  )
+  ctx.on(
+    "agent/pre-step",
+    createModelGuard({
+      models: config.models,
+      childPreset: config.childPreset,
     }),
     { prepend: true },
   )
@@ -296,6 +306,7 @@ async function syncWhenIdle(wiring: Wiring, agent: Agent): Promise<void> {
 }
 
 async function progressMessage(wiring: Wiring, agent: Agent): Promise<UserMessage | null> {
+  if (isSubagentChild(agent)) return null
   const state = wiring.progress?.stateOf(agent.session)
   if (state === undefined || !reminderDue(state, wiring.host.clock.now())) return null
   return createUserMessage({

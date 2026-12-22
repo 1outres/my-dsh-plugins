@@ -46,11 +46,13 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "~4.2.1",
+    "@deepseek-ai/cordis-plugin-loader": "~1.2.1",
     "@deepseek-ai/dsh-agent": "0.3.0-rc.4",
     "@deepseek-ai/dsh-agent-preset-registry": "0.3.0-rc.4",
     "@deepseek-ai/dsh-attachment": "0.3.0-rc.4",
     "@deepseek-ai/dsh-brand": "0.3.0-rc.4",
     "@deepseek-ai/dsh-compaction": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-error": "0.3.0-rc.4",
     "@deepseek-ai/dsh-home-paths": "0.3.0-rc.4",
     "@deepseek-ai/dsh-llm": "0.3.0-rc.4",
     "@deepseek-ai/dsh-sandbox-policy": "0.3.0-rc.4",
@@ -71,11 +73,14 @@
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "~4.2.1",
+    "@deepseek-ai/cordis-plugin-loader": "~1.2.1",
     "@deepseek-ai/dsh-agent": "0.3.0-rc.4",
     "@deepseek-ai/dsh-agent-preset-registry": "0.3.0-rc.4",
     "@deepseek-ai/dsh-attachment": "0.3.0-rc.4",
     "@deepseek-ai/dsh-brand": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-primitives": "0.3.0-rc.4",
     "@deepseek-ai/dsh-compaction": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-error": "0.3.0-rc.4",
     "@deepseek-ai/dsh-home-paths": "0.3.0-rc.4",
     "@deepseek-ai/dsh-llm": "0.3.0-rc.4",
     "@deepseek-ai/dsh-sandbox-policy": "0.3.0-rc.4",
@@ -103,9 +108,14 @@
       "platform": "web",
       "inject": [
         "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-api-session-controller",
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-chat",
         "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-model-selection",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-ui-primitives",
+        "@deepseek-ai/dsh-client-ui-settings",
         "@deepseek-ai/dsh-client-ui-sidebar-right",
         "@deepseek-ai/dsh-client-ui-tool"
       ]

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { startCleanup } from "../src/cleanup"
-import { CleanupConfig } from "../src/config"
+import { freehandConfig } from "./config-fixture"
 
 let root: string
 
@@ -79,7 +79,11 @@ describe("the freehand cleanup", () => {
       .mockImplementation(() => 1 as unknown as NodeJS.Timeout)
     try {
       const { ctx, calls, infos } = setup({ gate })
-      const started = startCleanup(ctx as never, CleanupConfig({ intervalMinutes: 5 }), root)
+      const started = startCleanup(
+        ctx as never,
+        freehandConfig({ cleanup: { intervalMinutes: 5 } }).cleanup,
+        root,
+      )
       expect(infos).toEqual([])
       release()
       await started
@@ -95,14 +99,14 @@ describe("the freehand cleanup", () => {
   it("keeps the files of a session that still exists", async () => {
     await session("stored")
     const { ctx, infos } = setup({ stored: ["stored"] })
-    await startCleanup(ctx as never, CleanupConfig({}), root)
+    await startCleanup(ctx as never, freehandConfig().cleanup, root)
     expect(infos).toEqual([])
     expect(await exists(join(root, "stored", "transcript.json"))).toBe(true)
   })
 
   it("says nothing when there is nothing to remove", async () => {
     const { ctx, infos, errors } = setup()
-    await startCleanup(ctx as never, CleanupConfig({}), root)
+    await startCleanup(ctx as never, freehandConfig().cleanup, root)
     expect(infos).toEqual([])
     expect(errors).toEqual([])
   })
@@ -110,7 +114,7 @@ describe("the freehand cleanup", () => {
   it("deletes nothing when the session store cannot be read", async () => {
     await session("gone")
     const { ctx, errors } = setup({ fail: true })
-    await startCleanup(ctx as never, CleanupConfig({}), root)
+    await startCleanup(ctx as never, freehandConfig().cleanup, root)
     expect(errors).toEqual(["freehand: cleanup failed: the store is busy"])
     expect(await exists(join(root, "gone"))).toBe(true)
   })

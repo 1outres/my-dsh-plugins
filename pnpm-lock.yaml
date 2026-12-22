@@ -338,6 +338,9 @@ importers:
       '@deepseek-ai/cordis':
         specifier: ~4.2.1
         version: 4.2.1(@deepseek-ai/cordis-plugin-include@1.2.1)(@deepseek-ai/cordis-plugin-loader@1.2.1)
+      '@deepseek-ai/cordis-plugin-loader':
+        specifier: ~1.2.1
+        version: 1.2.1(@deepseek-ai/cordis@4.2.1)(node-addon-require-builtin@0.1.10)
       '@deepseek-ai/dsh-agent':
         specifier: 0.3.0-rc.4
         version: 0.3.0-rc.4(208c419735c62132f0a10e0d1939fa49)
@@ -350,9 +353,15 @@ importers:
       '@deepseek-ai/dsh-brand':
         specifier: 0.3.0-rc.4
         version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
+      '@deepseek-ai/dsh-client-ui-primitives':
+        specifier: 0.3.0-rc.4
+        version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
       '@deepseek-ai/dsh-compaction':
         specifier: 0.3.0-rc.4
         version: 0.3.0-rc.4(2536d6971edaf5e4bcb3a1cce024061d)
+      '@deepseek-ai/dsh-error':
+        specifier: 0.3.0-rc.4
+        version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
       '@deepseek-ai/dsh-home-paths':
         specifier: 0.3.0-rc.4
         version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)

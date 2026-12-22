@@ -27,9 +27,10 @@ An agent of the `freehand` preset sees only four things:
    with the path of the transcript file and the format of an image item filled
    in, one paragraph with the edit rules below, and a `Working directory: ...`
    line with the session's real working directory (so it does not live only in
-   the first message, which the model may remove). Interactive sessions also
-   get Freehand's note that a reply without a tool call ends the turn, and the
-   progress section below.
+   the first message, which the model may remove). A session with a person
+   also gets Freehand's note that a reply without a tool call ends the turn,
+   and the progress section below. A subagent child gets neither, and it keeps
+   DSH's `subagent:identity` context so it knows which agent delegated it.
 2. **One tool, `bash(command, description, timeout_s?)`.** The schema is
    Freehand's interactive one: `description` is required in the schema, with
    Freehand's exact text, but a call without it still runs, as in Freehand. It runs the command with
@@ -79,7 +80,9 @@ section of the first message (see
 With `progressUpdates` on (the default, as in Freehand's interactive sessions),
 the system prompt ends with Freehand's `## Progress updates` section: say in one
 sentence what you are about to do, give short updates at key moments, and put
-the update in the same response as the next tool call while work remains.
+the update in the same response as the next tool call while work remains. A
+subagent child has no person to report to, so it gets neither the section nor
+the reminder.
 
 The model also gets Freehand's reminder as a note before a model call:
 `[harness] The user hasn't heard from you in a while. …`. A reply counts as a
@@ -149,8 +152,9 @@ one `<tools>` note, in Freehand's `<mcp_servers>` style: the three
 and one line per reachable MCP server. See [The tools bridge](#the-tools-bridge).
 The bash tool description does not mention the bridge.
 
-There are no other tools in the request, no runtime context message, no
-automatic compaction, and no pruning of tool results. The other tools are
+There are no other tools in the request, no runtime context message (except
+DSH's `subagent:identity` context of a subagent child), no automatic
+compaction, and no pruning of tool results. The other tools are
 reached from bash through the bridge. Host notices that are not the result of
 a call the model made are dropped (see
 [Model-visible text from the mounted rows](#model-visible-text-from-the-mounted-rows)).
@@ -159,6 +163,68 @@ the model's window, the request fails and the error is shown as it is. To get ou
 of that, edit `transcript.json` between turns, or type `/compact`: the preset
 mounts DSH's compaction with `auto: false`, so it runs only when you ask for it
 and replaces older history with a summary.
+
+## Model policy
+
+The freehand preset works well only with strong models. The `models` setting
+lists the models it allows: an array of `{ provider, model }` objects with at
+least one entry. A model is allowed only when both `provider` and `model`
+match an entry exactly. The default models are:
+
+- `claude-subscription/claude-opus-5-5`
+- `claude-subscription/claude-opus-5-5[1m]`
+- `claude-subscription/claude-fable-5-2`
+- `claude-subscription/claude-fable-5-2[1m]`
+
+A subagent child has no person to change its model, so the plugin blocks its
+first step when its model is not allowed. It throws `FreehandModelError` with
+code `FREEHAND_MODEL_NOT_ALLOWED`. The message lists the allowed models, the
+model the child uses, and the child preset id, so the parent agent can start
+the child again with another model or preset. The guard runs on the
+`agent/pre-step` event and checks only sessions whose header origin is
+`subagent`; a session with a person is never blocked.
+
+When the parent does not pick a preset for a subagent child, the child uses
+`childPreset` (default `standard`). The `subagent` tool gets that preset as
+its `agentPreset` and allows `[childPreset, "freehand"]` (or just
+`["freehand"]` when `childPreset` is `freehand`). `subagent_fork` is not
+changed.
+
+### Model notices in the Web client
+
+In a session with a person, the policy never blocks anything. The person can
+always pick any model and send. The Web client only helps with two small
+notices above the composer. They do not name models. Both use DSH's display
+names of the presets, and both have a close button.
+
+- **Switch notice.** When a session has not started yet, runs `freehand`
+  because it is the default preset, and the selected model is not in
+  `models`, the client switches the session to `presetForOtherModels`
+  (default `standard`) and says so, for example: "Freehand is not recommended
+  for this model, so this session switched to Standard mode." (Japanese:
+  「Freehand はこのモデルでは推奨されないため、標準モードに切り替えました」). This happens when the
+  person picks such a model, and also when a new session opens with such a
+  model already selected. The session stays on that preset until the person
+  picks a preset again; the client never switches back. The notice goes away
+  when it is closed, when the person picks another preset, or when the
+  session starts.
+- **Warning.** When a session runs `freehand` and the model is not in
+  `models`, and the client does not switch it, a one-line warning shows:
+  "Freehand is not recommended for this model." (Japanese: 「Freehand はこのモデルでは
+  推奨されません」). This covers a started session, and a new session where the person
+  picked `freehand` on purpose (the client does not undo that pick). Closing
+  it hides it for that session, until the model changes to another model that
+  is not in `models`.
+
+The `freehand-creator` preset counts as `freehand` for both notices. Subagent
+sessions show no notice. A switch that the host refuses keeps `freehand` and
+shows the warning instead.
+
+The client reads `models` and `presetForOtherModels` from the host through
+the `freehandModelPolicy` remote service (method `read`), which serves this
+plugin's config. The client has no model list of its own. When the
+`freehand` settings change (for example from the configuration page), the
+client reads the policy again, so the notices follow the new `models`.
 
 ## transcript.json
 
@@ -620,7 +686,8 @@ are:
 - `command-goal` and `tool-goal`
 - the manual `compaction` group: `compaction-basic` with `auto: false` and
   `command-compact`, in their own realm (no pruner)
-- the `delegation` group: `tool-subagent-control`, `tool-subagent`,
+- the `delegation` group: `tool-subagent-control`, `tool-subagent` (with
+  `agentPreset` and `allowedAgentPresets` from `childPreset`),
   `tool-subagent-fork`, `workflow-ptc` and `tool-workflow`
 - `tool-ask-user`, `tool-todo` (`allowParallelInProgress: true`)
 - `tool-web` (`fetch: true`, `searchTimeoutMs: 60000`)
@@ -642,7 +709,9 @@ which each agent registers for its own scope.
 
 The complete persona removes every prompt section of the mounted rows. The
 runtime-context suppression, plus the empty same-name `working-directory:current`
-context, removes every context they add. `test/prompt-assembly.test.ts` mounts
+context, removes every context they add. For a session with a person, the
+plugin also adds an empty `subagent:identity` context to hide the delegation
+identity; a subagent child keeps that context. `test/prompt-assembly.test.ts` mounts
 the real system-prompt service with the sections and contexts of the mounted
 rows and checks that only the freehand persona and no context reach the
 assembly.
@@ -800,26 +869,37 @@ alone.
 The `freehand` row takes these fields. Both presets pass them on to the one
 agent part, so a change reloads the presets.
 
-| Field                      | Default                                                                      | Meaning                                                                                                                          |
-| -------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `bashTimeoutSeconds`       | `120`                                                                        | Timeout of a bash command when the model gives no `timeout_s`                                                                    |
-| `toolOutputMaxChars`       | `40000`                                                                      | Longer bash output is cut in the middle                                                                                          |
-| `outputReadMaxBytes`       | `4000000`                                                                    | Bash output read into memory; longer output is read from its file, head and tail                                                 |
-| `instructionMaxChars`      | `40000`                                                                      | Longer instruction files are cut in the first message                                                                            |
-| `progressUpdates`          | `true`                                                                       | Add Freehand's progress section to the system prompt and send its silence reminders                                              |
-| `cleanup.enabled`          | `true`                                                                       | Sweep the freehand home at startup and on a timer                                                                                |
-| `cleanup.outputMaxAgeDays` | `30`                                                                         | Remove output files older than this many days                                                                                    |
-| `cleanup.maxOutputBytes`   | `2000000000`                                                                 | When all output files use more, the oldest are removed                                                                           |
-| `cleanup.intervalMinutes`  | `360`                                                                        | Time between sweeps after the startup one                                                                                        |
-| `prices`                   | empty                                                                        | USD per million tokens for `input`, `cacheRead`, `cacheWrite`, `output`, keyed by `provider/model`; wins over the built-in table |
-| `droppedReminderSources`   | `["repeat-tool-reminder", "skill-catalog", "tool-jobs", "subagent-settled"]` | Source kinds of host reminders that freehand agents do not receive                                                               |
-| `bridge.enabled`           | `true`                                                                       | Let bash reach other tools through `freehand-tools`                                                                              |
-| `bridge.deny`              | `["bash", "pwsh", "run_code"]`                                               | Tool name patterns the bridge never offers; `*` stands for any part of a name                                                    |
-| `bridge.maxRequestBytes`   | `1000000`                                                                    | Larger arguments JSON is refused                                                                                                 |
-| `bridge.maxTextChars`      | `400000`                                                                     | A longer result is saved to a file and its path is printed                                                                       |
-| `bridge.maxQueuePerCall`   | `8`                                                                          | Bridged calls that may wait behind the running one in the same bash command                                                      |
-| `bridge.maxConnections`    | `16`                                                                         | Loopback connections the bridge keeps open at once; more are refused                                                             |
-| `bridge.requestTimeoutMs`  | `30000`                                                                      | Time an idle connection may stay open before its request is complete                                                             |
+Every field is volatile (`.volatile()` in the schema), because DSH's settings
+service only serves volatile fields to the Web client. When a value changes,
+the plugin reads a plain copy of all values (`snapshotConfig`), stops its
+running part (presets, model policy service, cleanup, context view), waits
+until it has stopped, and starts it again with the new values. An update
+that leaves every value the same changes nothing. The schema uses no
+`transform`, so the Web client can check values with the schema alone.
+
+| Field                      | Default                                                                          | Meaning                                                                                                                          |
+| -------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `bashTimeoutSeconds`       | `120`                                                                            | Timeout of a bash command when the model gives no `timeout_s`                                                                    |
+| `toolOutputMaxChars`       | `40000`                                                                          | Longer bash output is cut in the middle                                                                                          |
+| `outputReadMaxBytes`       | `4000000`                                                                        | Bash output read into memory; longer output is read from its file, head and tail                                                 |
+| `instructionMaxChars`      | `40000`                                                                          | Longer instruction files are cut in the first message                                                                            |
+| `progressUpdates`          | `true`                                                                           | Add Freehand's progress section to the system prompt and send its silence reminders                                              |
+| `cleanup.enabled`          | `true`                                                                           | Sweep the freehand home at startup and on a timer                                                                                |
+| `cleanup.outputMaxAgeDays` | `30`                                                                             | Remove output files older than this many days                                                                                    |
+| `cleanup.maxOutputBytes`   | `2000000000`                                                                     | When all output files use more, the oldest are removed                                                                           |
+| `cleanup.intervalMinutes`  | `360`                                                                            | Time between sweeps after the startup one                                                                                        |
+| `prices`                   | empty                                                                            | USD per million tokens for `input`, `cacheRead`, `cacheWrite`, `output`, keyed by `provider/model`; wins over the built-in table |
+| `droppedReminderSources`   | `["repeat-tool-reminder", "skill-catalog", "tool-jobs", "subagent-settled"]`     | Source kinds of host reminders that freehand agents do not receive                                                               |
+| `models`                   | the four `claude-subscription` models listed under [Model policy](#model-policy) | Models the freehand preset allows; both provider and model must match exactly; at least one entry                                |
+| `childPreset`              | `"standard"`                                                                     | Preset id a subagent child uses when the parent does not pick one                                                                |
+| `presetForOtherModels`     | `"standard"`                                                                     | Preset id a new session moves to when the person picks a model that freehand does not allow                                      |
+| `bridge.enabled`           | `true`                                                                           | Let bash reach other tools through `freehand-tools`                                                                              |
+| `bridge.deny`              | `["bash", "pwsh", "run_code"]`                                                   | Tool name patterns the bridge never offers; `*` stands for any part of a name                                                    |
+| `bridge.maxRequestBytes`   | `1000000`                                                                        | Larger arguments JSON is refused                                                                                                 |
+| `bridge.maxTextChars`      | `400000`                                                                         | A longer result is saved to a file and its path is printed                                                                       |
+| `bridge.maxQueuePerCall`   | `8`                                                                              | Bridged calls that may wait behind the running one in the same bash command                                                      |
+| `bridge.maxConnections`    | `16`                                                                             | Loopback connections the bridge keeps open at once; more are refused                                                             |
+| `bridge.requestTimeoutMs`  | `30000`                                                                          | Time an idle connection may stay open before its request is complete                                                             |
 
 Example:
 
@@ -834,6 +914,59 @@ Example:
         cacheRead: 0.028
         cacheWrite: 0.28
         output: 0.42
+    models:
+      - provider: claude-subscription
+        model: claude-opus-5-5
+    childPreset: standard
+    presetForOtherModels: standard
     bridge:
       deny: ["bash", "pwsh", "run_code", "remote_*"]
 ```
+
+### Configuration page in the Web client
+
+You can also change these settings in DSH Web, without editing YAML. Open
+**Plugins**, open the bundle that holds freehand, and choose **Configure** on
+the `freehand` row. The page works for this package
+(`@loutres/dsh-plugin-freehand#freehand`) and for the `@loutres/dsh-plugins`
+bundle (`@loutres/dsh-plugins#freehand`). It is registered in the
+`plugins.row.config` slot while the host serves the `freehand` settings.
+
+The page is kept short. Each field is one row with a short label and its
+control; number fields show their unit next to the value (for example
+"sec" or "chars"). There are no descriptions under the fields; only a
+problem with a value is shown. The page has these groups:
+
+- **Models**: the allowed `models`, `presetForOtherModels`, and `childPreset`.
+  Each allowed model is a row with its display name and its exact
+  `provider/model`. **Add model** lists the models DSH knows that are not in
+  the list yet, grouped by provider. A row has a button to remove it. A model
+  that no provider offers now keeps its row and gets a "Not offered now" tag.
+  The two presets are picked from the preset list by display name.
+  `presetForOtherModels` does not offer the freehand presets. A stored preset
+  that is not installed stays selected and gets a "Not installed" tag.
+- **Bash**: `bashTimeoutSeconds` and `toolOutputMaxChars`.
+- **Prompt**: `progressUpdates` and `instructionMaxChars`.
+- **Tools**: `bridge.enabled` and `bridge.deny`.
+- **Cleanup**: the four `cleanup` fields.
+- **Advanced** (closed at first): `outputReadMaxBytes`,
+  `droppedReminderSources`, `prices` (as JSON), and the bridge limits. The
+  group opens by itself when one of its fields has a problem.
+
+Changes are kept as a draft and written only when you press **Save**. Leaving
+the page drops the draft. The page writes through DSH's settings service
+(`ctx.configForms.get("freehand")`): one save sends all changed fields in one
+`mutate` call with the revision that was read before the first edit. A field
+whose value you set yourself shows a small reset button (**Reset to default**)
+next to its control; other fields show none. Reset removes your value, so the field takes the value of the profile patch or the
+default again. The page checks each value before saving (whole numbers and
+their limits, at least one model, a preset, valid prices). The host still
+decides: a save it refuses keeps your draft and shows a message. If the
+settings change somewhere else while you have a draft, the page says so and
+offers **Discard my changes**. The page is read-only when the deployment
+stores settings read-only.
+
+The page code is in `src/client/settings/`. The logic (field list, value
+conversion, checks, draft state, save plan) is plain TypeScript without React,
+and the React parts only draw it. The limits come from
+`src/settings-contract.ts`, which the schema in `src/config.ts` also uses.

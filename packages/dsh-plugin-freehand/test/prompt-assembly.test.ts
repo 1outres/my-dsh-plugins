@@ -5,6 +5,13 @@ import { describe, expect, it } from "vitest"
 import { registerPrompt, shadowAgentContexts } from "../src/agent/prompt"
 import { renderPrompt } from "../src/core/prompt"
 
+function agentOf(id: string, origin?: string) {
+  return {
+    id,
+    session: { header: origin === undefined ? { id } : { id, origin } },
+  } as never
+}
+
 function assemble() {
   const ctx = new Context()
   const systemPrompt = new SystemPrompt(ctx, SystemPrompt.Config({}))
@@ -32,10 +39,10 @@ function assemble() {
     progressUpdates: true,
     creator: false,
   })
-  return systemPrompt.assemble({ scope: key, agent: { id: "s1" } as never })
+  return systemPrompt.assemble({ scope: key, agent: agentOf("s1") })
 }
 
-function assembleWithDelegation(applyShadow: boolean) {
+function assembleWithDelegation(options: { shadow: boolean; origin?: string }) {
   const ctx = new Context()
   const systemPrompt = new SystemPrompt(ctx, SystemPrompt.Config({}))
   ctx.systemPrompt.context({
@@ -60,8 +67,8 @@ function assembleWithDelegation(applyShadow: boolean) {
   })
   const agentKey = {}
   const agent = createScope(ctx, agentKey, { parent: presetKey })
-  if (applyShadow) shadowAgentContexts(agent.ctx.systemPrompt)
-  return { systemPrompt, agentKey }
+  if (options.shadow) shadowAgentContexts(agent.ctx.systemPrompt)
+  return { systemPrompt, agentKey, agentOf: agentOf("s1", options.origin) }
 }
 
 describe("the freehand system prompt", () => {
@@ -93,13 +100,36 @@ describe("the freehand system prompt", () => {
   })
 
   it("keeps no runtime context when the delegation row adds an agent identity", async () => {
-    const { systemPrompt, agentKey } = assembleWithDelegation(true)
-    const assembled = await systemPrompt.assemble({ scope: agentKey, agent: { id: "s1" } as never })
+    const {
+      systemPrompt,
+      agentKey,
+      agentOf: agent,
+    } = assembleWithDelegation({
+      shadow: true,
+    })
+    const assembled = await systemPrompt.assemble({ scope: agentKey, agent })
     expect(assembled.contexts).toEqual([])
     const refreshed = systemPrompt.refreshContext(assembled, {
       scope: agentKey,
-      agent: { id: "s1" } as never,
+      agent,
     })
     expect(refreshed.contexts).toEqual([])
+  })
+
+  it("lets the delegation row identity context through for a subagent child", async () => {
+    const {
+      systemPrompt,
+      agentKey,
+      agentOf: agent,
+    } = assembleWithDelegation({
+      shadow: false,
+      origin: "subagent",
+    })
+    const assembled = await systemPrompt.assemble({ scope: agentKey, agent })
+    expect(assembled.contexts).toHaveLength(1)
+    expect(assembled.contexts[0]).toMatchObject({
+      name: "subagent:identity",
+      text: 'You are the root agent. Your name is "lead".',
+    })
   })
 })

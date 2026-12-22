@@ -9,17 +9,17 @@ import {
 } from "../agent/harness"
 import { nodeHost } from "../agent/host"
 import { wireAgentEntry } from "../agent/plugin"
-import { AgentConfig, type AgentOptions } from "../config"
+import { AgentConfig, snapshotConfig, type VolatileAgentOptions } from "../config"
 
 export { inject, name } from "../agent/plugin"
 
 export { AgentConfig as Config }
 
-export async function apply(ctx: Context, config: AgentOptions): Promise<void> {
+export async function apply(ctx: Context, config: VolatileAgentOptions): Promise<void> {
   const userInstructionPaths = [dshHomePath("AGENTS.md"), join(resolveAgentsHome(), "AGENTS.md")]
   await wireAgentEntry(
     ctx,
-    config.freehand,
+    snapshotConfig(config.freehand),
     nodeHost(dshHomePath("freehand"), userInstructionPaths),
     config.creator ? creatorVariant(ctx) : null,
   )

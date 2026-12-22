@@ -16,6 +16,8 @@ import type {
   Translate,
 } from "../src/client/types"
 
+vi.mock("@deepseek-ai/dsh-client-ui-primitives/client", () => import("./primitives-stub"))
+
 function fakeLocale() {
   let revision = 1
   const listeners = new Set<() => void>()
@@ -155,10 +157,14 @@ describe("freehand client half", () => {
     expect(h.logged).toEqual([])
   })
 
-  it("adds the model's context view only where its services exist", () => {
+  it("adds the context view, the model notice, and the settings page only where their services exist", () => {
     const h = harness()
     apply(h.ctx)
-    expect(h.injected).toEqual([["remote", "sidebarRight", "sidebarRightTabs", "uiConversation"]])
+    expect(h.injected).toEqual([
+      ["remote", "sidebarRight", "sidebarRightTabs", "uiConversation"],
+      ["remote", "remote.agentPresets", "remote.session", "sessions", "modelDirectories"],
+      ["configForms", "remote", "remote.models", "remote.agentPresets"],
+    ])
   })
 
   it("draws calls without freehand data with DSH's bash card", () => {

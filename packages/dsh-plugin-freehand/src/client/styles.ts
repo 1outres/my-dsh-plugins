@@ -1,4 +1,6 @@
 import { CONTEXT_CSS } from "./context-styles"
+import { NOTICE_CSS } from "./notice-styles"
+import { SETTINGS_CSS } from "./settings/settings-styles"
 
 const PLUGIN_ID = "@loutres/dsh-plugin-freehand"
 const ROOT_ATTRIBUTE = "data-freehand-plugin"
@@ -339,7 +341,7 @@ export function installStyles(doc: Document): () => void {
   const style = doc.createElement("style")
   style.dataset.plugin = PLUGIN_ID
   style.dataset.pluginCss = `${PLUGIN_ID}/freehand.css`
-  style.textContent = `${FREEHAND_CSS}${CONTEXT_CSS}`
+  style.textContent = `${FREEHAND_CSS}${CONTEXT_CSS}${NOTICE_CSS}${SETTINGS_CSS}`
   doc.head.append(style)
   return () => {
     style.remove()

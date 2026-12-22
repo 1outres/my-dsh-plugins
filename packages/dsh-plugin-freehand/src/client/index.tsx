@@ -1,6 +1,16 @@
 import { CONTEXT_SERVICES, type ContextScope, wireContextFeature } from "./context-feature"
 import { en, ja } from "./i18n"
+import {
+  MODEL_NOTICE_SERVICES,
+  type ModelNoticeScope,
+  wireModelNotice,
+} from "./model-notice-feature"
 import { NAMESPACE } from "./namespace"
+import {
+  SETTINGS_SERVICES,
+  type SettingsPageScope,
+  wireSettingsPage,
+} from "./settings/settings-feature"
 import { BASH_KEY, standardBashView } from "./standard"
 import { installStyles } from "./styles"
 import { translatorSource } from "./text"
@@ -61,4 +71,6 @@ export function apply(ctx: ClientContext): void {
     "freehand: bash card",
   )
   ctx.inject(CONTEXT_SERVICES, (scope) => wireContextFeature(scope as ContextScope))
+  ctx.inject(MODEL_NOTICE_SERVICES, (scope) => wireModelNotice(scope as ModelNoticeScope))
+  ctx.inject(SETTINGS_SERVICES, (scope) => wireSettingsPage(scope as SettingsPageScope))
 }

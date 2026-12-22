@@ -2,7 +2,7 @@ import type { PreStepDecision } from "@deepseek-ai/dsh-agent"
 import type { UserMessage } from "@deepseek-ai/dsh-llm"
 import { describe, expect, it } from "vitest"
 import { createStepFilter } from "../src/agent/steps"
-import { Config } from "../src/config"
+import { freehandConfig } from "./config-fixture"
 
 function message(kind: string, value = kind): UserMessage {
   return {
@@ -58,7 +58,7 @@ describe("step filter", () => {
   it("drops every default host notice of the preset", async () => {
     const filter = createStepFilter({
       syncTranscript: async () => [],
-      droppedSources: new Set(Config({}).droppedReminderSources),
+      droppedSources: new Set(freehandConfig({}).droppedReminderSources),
       contextMessage: async () => CONTEXT,
       interruptMessage: async () => null,
       progressMessage: async () => null,

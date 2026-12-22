@@ -3,6 +3,13 @@ import { describe, expect, it } from "vitest"
 import { registerPrompt } from "../src/agent/prompt"
 import { renderPrompt } from "../src/core/prompt"
 
+function agentOf(id: string, origin?: string) {
+  return {
+    id,
+    session: { header: origin === undefined ? { id } : { id, origin } },
+  }
+}
+
 function setup(creator = false) {
   const sections: PromptSection[] = []
   const contexts: PromptContext[] = []
@@ -44,7 +51,7 @@ describe("prompt registration", () => {
       interpolate: false,
     })
     const text = section.text as (context: object) => string
-    expect(text({ agent: { id: "s9" } })).toBe(
+    expect(text({ agent: agentOf("s9") })).toBe(
       renderPrompt({
         transcriptPath: "/h/freehand/s9/transcript.json",
         interactive: true,
@@ -55,10 +62,28 @@ describe("prompt registration", () => {
     )
   })
 
+  it("renders a subagent child without the person note or progress updates", () => {
+    const { sections } = setup()
+    const section = sections[0] as PromptSection
+    const text = section.text as (context: object) => string
+    const child = agentOf("s9", "subagent")
+    expect(text({ agent: child })).toBe(
+      renderPrompt({
+        transcriptPath: "/h/freehand/s9/transcript.json",
+        interactive: false,
+        progressUpdates: false,
+        workingDirectory: "/work/s9",
+        creator: false,
+      }),
+    )
+    expect(text({ agent: child })).not.toContain("This is an interactive session with a person.")
+    expect(text({ agent: child })).not.toContain("## Progress updates")
+  })
+
   it("adds the Creator purpose to the complete prompt", () => {
     const { sections } = setup(true)
     const text = sections[0]?.text as (context: object) => string
-    expect(text({ agent: { id: "s9" } })).toBe(
+    expect(text({ agent: agentOf("s9") })).toBe(
       renderPrompt({
         transcriptPath: "/h/freehand/s9/transcript.json",
         interactive: true,
@@ -67,7 +92,7 @@ describe("prompt registration", () => {
         creator: true,
       }),
     )
-    expect(text({ agent: { id: "s9" } })).toContain(
+    expect(text({ agent: agentOf("s9") })).toContain(
       "You are a coding agent. You help the user customize DeepSeek Harness itself. ",
     )
   })

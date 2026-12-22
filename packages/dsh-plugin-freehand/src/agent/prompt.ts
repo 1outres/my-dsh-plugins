@@ -1,6 +1,7 @@
 import type { Agent } from "@deepseek-ai/dsh-agent"
 import { PERSONA_PREFIX_SECTION, type SystemPrompt } from "@deepseek-ai/dsh-system-prompt"
 import { renderPrompt } from "../core/prompt"
+import { isSubagentChild } from "./child"
 
 export const WORKING_DIRECTORY_CONTEXT = "working-directory:current"
 export const SUBAGENT_IDENTITY_CONTEXT = "subagent:identity"
@@ -27,10 +28,11 @@ export function registerPrompt(systemPrompt: PromptRegistry, facts: PromptFacts)
       if (context.agent === undefined) {
         throw new Error("freehand: the system prompt is assembled only for an agent")
       }
+      const child = isSubagentChild(context.agent)
       return renderPrompt({
         transcriptPath: facts.transcriptPath(context.agent),
-        interactive: true,
-        progressUpdates: facts.progressUpdates,
+        interactive: !child,
+        progressUpdates: facts.progressUpdates && !child,
         workingDirectory: facts.workingDirectory(context.agent),
         creator: facts.creator,
       })

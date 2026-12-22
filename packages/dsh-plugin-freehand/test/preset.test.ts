@@ -1,21 +1,21 @@
 import type { PresetDefinition } from "@deepseek-ai/dsh-agent-preset-registry"
 import { describe, expect, it } from "vitest"
-import { Config } from "../src/config"
 import {
   AGENT_ENTRY,
   CREATOR_PRESET_ID,
   creatorPresetDefinition,
   presetDefinition,
 } from "../src/preset"
+import { freehandConfig } from "./config-fixture"
 
 type Row = PresetDefinition["plugins"][number]
 
 function rows(options = { profileContext: false }): readonly Row[] {
-  return presetDefinition(Config({}), options).plugins
+  return presetDefinition(freehandConfig({}), options).plugins
 }
 
 function creatorRows(options = { profileContext: false }): readonly Row[] {
-  return creatorPresetDefinition(Config({}), options).plugins
+  return creatorPresetDefinition(freehandConfig({}), options).plugins
 }
 
 function rowOf(list: readonly Row[], id: string): Row {
@@ -104,12 +104,50 @@ describe("freehand preset", () => {
             toolName: "subagent",
             modelSelection: true,
             modelDiscovery: true,
+            agentPreset: "standard",
+            allowedAgentPresets: ["standard", "freehand"],
           },
         },
         { id: "tool-subagent-fork", config: { provider: "fork", toolName: "subagent_fork" } },
         { id: "workflow-ptc", config: { provider: "spawn" } },
         { id: "tool-workflow" },
       ],
+    })
+  })
+
+  it("gives a subagent child the configured preset by default", () => {
+    const row = rowOf(
+      presetDefinition(freehandConfig({ childPreset: "fast" })).plugins,
+      "delegation",
+    )
+    expect(row).toMatchObject({
+      config: [
+        { id: "tool-subagent-control" },
+        {
+          id: "tool-subagent",
+          config: {
+            agentPreset: "fast",
+            allowedAgentPresets: ["fast", "freehand"],
+          },
+        },
+        { id: "tool-subagent-fork", config: { provider: "fork", toolName: "subagent_fork" } },
+        { id: "workflow-ptc" },
+        { id: "tool-workflow" },
+      ],
+    })
+  })
+
+  it("does not repeat freehand when it is the child preset", () => {
+    const row = rowOf(
+      creatorPresetDefinition(freehandConfig({ childPreset: "freehand" })).plugins,
+      "delegation",
+    )
+    const subagent = (row.config as readonly Row[]).find((item) => item.id === "tool-subagent")
+    expect(subagent).toMatchObject({
+      config: {
+        agentPreset: "freehand",
+        allowedAgentPresets: ["freehand"],
+      },
     })
   })
 
@@ -130,18 +168,18 @@ describe("freehand preset", () => {
   it("gives the agent entry the whole freehand config, the bridge included", () => {
     expect(rowOf(rows(), "agent")).toMatchObject({
       name: "@loutres/dsh-plugin-freehand/agent",
-      config: { creator: false, freehand: Config({}) },
+      config: { creator: false, freehand: freehandConfig({}) },
     })
   })
 })
 
 describe("freehand creator preset", () => {
   it("sits right after the freehand preset", () => {
-    const definition = creatorPresetDefinition(Config({}))
+    const definition = creatorPresetDefinition(freehandConfig({}))
     expect(definition.id).toBe(CREATOR_PRESET_ID)
     expect(definition.name).toBe("Freehand Creator")
     expect(definition.description).toBeDefined()
-    expect(definition.order).toBe((presetDefinition(Config({})).order as number) + 1)
+    expect(definition.order).toBe((presetDefinition(freehandConfig({})).order as number) + 1)
   })
 
   it("mounts every freehand row and the cordis tools after tool-web", () => {
@@ -193,7 +231,7 @@ describe("freehand creator preset", () => {
   })
 
   it("gives the same agent entry the freehand config and the creator flag", () => {
-    const config = Config({ bashTimeoutSeconds: 30 })
+    const config = freehandConfig({ bashTimeoutSeconds: 30 })
     expect(creatorPresetDefinition(config).plugins[0]).toEqual({
       id: "agent",
       name: AGENT_ENTRY,

@@ -112,6 +112,8 @@ function presetPlugins(
             toolName: "subagent",
             modelSelection: true,
             modelDiscovery: true,
+            agentPreset: config.childPreset,
+            allowedAgentPresets: childPresetChoices(config.childPreset),
           },
         },
         {
@@ -152,6 +154,10 @@ function presetPlugins(
       disabled: creator ? !options.profileContext : true,
     },
   ]
+}
+
+function childPresetChoices(childPreset: string): string[] {
+  return childPreset === PRESET_ID ? [PRESET_ID] : [childPreset, PRESET_ID]
 }
 
 function agentOptions(config: FreehandConfig, creator: boolean): AgentOptions {
