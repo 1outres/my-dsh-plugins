@@ -6,10 +6,12 @@ const DEFAULT_WINDOW = 200_000
 
 /** Pinned native routes. A loopback gateway needs an explicit long-context selection. */
 export const CONTEXT_WINDOWS: Readonly<Record<string, number>> = {
+  "claude-sonnet-5-6": LONG_CONTEXT_WINDOW,
   "claude-sonnet-5-5": LONG_CONTEXT_WINDOW,
   "claude-sonnet-5": LONG_CONTEXT_WINDOW,
   "claude-haiku-5-5": LONG_CONTEXT_WINDOW,
   "claude-haiku-4-5-20251001": DEFAULT_WINDOW,
+  "claude-opus-5-6": LONG_CONTEXT_WINDOW,
   "claude-opus-5-5": LONG_CONTEXT_WINDOW,
   "claude-opus-5": LONG_CONTEXT_WINDOW,
   "claude-opus-4-8": LONG_CONTEXT_WINDOW,
@@ -32,11 +34,14 @@ export const ALIASES: Readonly<Record<string, string>> = {
   fable: "claude-fable-5-1",
 }
 
-// These families answer `thinking: {type: "disabled"}` with a 400. Opus 5.5 and Sonnet 5.5 are
-// listed by their full id because plain Opus 5 and Sonnet 5 still accept the disable.
+// These families answer `thinking: {type: "disabled"}` with a 400. Opus 5.5, Sonnet 5.5, Opus 5.6
+// and Sonnet 5.6 are listed by their full id because plain Opus 5 and Sonnet 5 still accept the
+// disable.
 const MANDATORY_THINKING_PREFIXES = [
   "claude-fable",
+  "claude-opus-5-6",
   "claude-opus-5-5",
+  "claude-sonnet-5-6",
   "claude-sonnet-5-5",
   "claude-haiku-5-5",
   "claude-mythos",
