@@ -118,7 +118,7 @@ describe("undeclaredDshImports", () => {
 
   it("names the package behind a subpath once", () => {
     const directory = packageWith(
-      { devDependencies: { "@deepseek-ai/dsh-tools": "0.3.0-rc.4" } },
+      { devDependencies: { "@deepseek-ai/dsh-tools": "0.3.0-rc.5" } },
       {
         "src/host/tools.ts":
           'import { defineTool } from "@deepseek-ai/dsh-tools"\nimport { pipeline } from "@deepseek-ai/dsh-tools/pipeline"',

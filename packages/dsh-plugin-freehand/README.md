@@ -783,7 +783,7 @@ A Creator session gets the same first message as a freehand session, and its
 ...
 </environment>
 <harness>
-Current DeepSeek Harness implementation checkout: "/nix/store/...-dsh-0.3.0-rc.4/lib/node_modules/@deepseek-ai/dsh/".
+Current DeepSeek Harness implementation checkout: "/nix/store/...-dsh-0.3.0-rc.5/lib/node_modules/@deepseek-ai/dsh/".
 The checkout location and current working directory are separate values and may differ.
 Current DeepSeek Harness Web GUI URL: "https://dsh.example/".
 You are interacting with the user through this DeepSeek Harness Web GUI.
