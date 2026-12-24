@@ -1,6 +1,6 @@
 {
   "name": "@loutres/dsh-plugin-advisor",
-  "version": "0.18.1",
+  "version": "0.18.2",
   "description": "Lets the DeepSeek Harness agent consult a stronger advisor model at key moments of a task, like the Claude Code advisor tool.",
   "repository": {
     "type": "git",

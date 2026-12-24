@@ -1,6 +1,6 @@
 {
   "name": "@loutres/dsh-plugin-edit-message",
-  "version": "0.18.1",
+  "version": "0.18.2",
   "description": "Edits a sent message in the DeepSeek Harness Web UI: the conversation restarts from just before it with the edited text.",
   "repository": {
     "type": "git",
