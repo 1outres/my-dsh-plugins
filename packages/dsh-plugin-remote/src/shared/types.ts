@@ -172,6 +172,7 @@ export interface RemotePromptAnswer {
 
 /** Items carried by the prompt stream the browser subscribes to. */
 export type RemotePromptEvent =
+  | { type: "snapshot"; prompts: RemotePromptRequest[] }
   | { type: "prompt"; prompt: RemotePromptRequest }
   | { type: "close"; id: string }
 

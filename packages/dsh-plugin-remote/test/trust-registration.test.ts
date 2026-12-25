@@ -2,7 +2,7 @@ import type { Context } from "@deepseek-ai/cordis"
 import type { Agent } from "@deepseek-ai/dsh-agent"
 import type { ToolDefinition, ToolRunContext } from "@deepseek-ai/dsh-tools"
 import { describe, expect, it } from "vitest"
-import { PromptBroker } from "../src/host/prompts/broker"
+import { PromptBroker, PromptCancelledError } from "../src/host/prompts/broker"
 import { CallPrompter, type HostRuntime, type RootRuntime } from "../src/host/runtime"
 import { SecretStore } from "../src/host/secrets/store"
 import { SerialAgents } from "../src/host/serial/agents"
@@ -166,10 +166,14 @@ describe("CallPrompter host keys", () => {
   }
   const hostKey = { host: "10.0.0.5", algorithm: "ED25519", fingerprint: "SHA256:abc" }
 
-  function prompter(broker: PromptBroker, allowUserCards: boolean): CallPrompter {
+  function prompter(
+    broker: PromptBroker,
+    allowUserCards: boolean,
+    secrets = new SecretStore(),
+  ): CallPrompter {
     return new CallPrompter({
       broker,
-      secrets: new SecretStore(),
+      secrets,
       trust: new TrustPolicy(() => TrustedRanges.parse(["10.0.0.0/8"]), directResolver),
       sessionId: "root",
       callId: "call-1",
@@ -207,6 +211,18 @@ describe("CallPrompter host keys", () => {
   it("asks nothing when there are no passwords", async () => {
     const broker = new PromptBroker()
     await expect(prompter(broker, true).askSecrets(trusted, [])).resolves.toEqual({})
+    expect(broker.pending()).toEqual([])
+  })
+
+  it("stops without storing a password when the user cancels", async () => {
+    const broker = new PromptBroker()
+    const secrets = new SecretStore()
+    const answer = prompter(broker, true, secrets).secret(trusted, "login", {})
+    const prompt = broker.pending()[0] as RemotePromptRequest
+    broker.answer(prompt.id, { decision: "reject" })
+    await expect(answer).rejects.toBeInstanceOf(PromptCancelledError)
+    await expect(answer).rejects.toThrow("The user cancelled the password input")
+    expect(secrets.get("root", "web1", "login")).toBeUndefined()
     expect(broker.pending()).toEqual([])
   })
 })

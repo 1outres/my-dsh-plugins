@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest"
-import { PromptAbortedError, PromptAnswerError, PromptBroker } from "../src/host/prompts/broker"
+import {
+  PromptAbortedError,
+  PromptAnswerError,
+  PromptBroker,
+  PromptClosedError,
+} from "../src/host/prompts/broker"
 import { SecretStore } from "../src/host/secrets/store"
 import type { RemotePromptRequest } from "../src/shared/types"
 
@@ -46,7 +51,6 @@ describe("PromptBroker", () => {
     expect(() => broker.answer(prompt.id, { decision: "submit", values: { other: "x" } })).toThrow(
       PromptAnswerError,
     )
-    expect(() => broker.answer(prompt.id, { decision: "reject" })).toThrow(PromptAnswerError)
     broker.answer(prompt.id, { decision: "submit", values: { login: "x" } })
     await answer
   })
@@ -69,6 +73,41 @@ describe("PromptBroker", () => {
       decision: "submit",
       values: { login: "a", sudo: "b" },
     })
+  })
+
+  it("lets the user reject a secret card without a value", async () => {
+    const broker = new PromptBroker()
+    const answer = broker.ask(request)
+    const prompt = broker.pending()[0] as RemotePromptRequest
+    broker.answer(prompt.id, { decision: "reject" })
+    await expect(answer).resolves.toEqual({ decision: "reject" })
+    expect(broker.pending()).toEqual([])
+  })
+
+  it("still needs every value for a secret submission", async () => {
+    const broker = new PromptBroker()
+    const answer = broker.ask({
+      ...request,
+      fields: [
+        { name: "login", label: "Login password", masked: true },
+        { name: "sudo", label: "sudo password", masked: true },
+      ],
+    })
+    const prompt = broker.pending()[0] as RemotePromptRequest
+    expect(() => broker.answer(prompt.id, { decision: "submit", values: { login: "a" } })).toThrow(
+      /"sudo"/,
+    )
+    expect(() => broker.answer(prompt.id, { decision: "submit" })).toThrow(PromptAnswerError)
+    broker.answer(prompt.id, { decision: "submit", values: { login: "a", sudo: "b" } })
+    await expect(answer).resolves.toEqual({
+      decision: "submit",
+      values: { login: "a", sudo: "b" },
+    })
+  })
+
+  it("reports an answer for a prompt that is already closed", () => {
+    const broker = new PromptBroker()
+    expect(() => broker.answer("gone", { decision: "reject" })).toThrow(PromptClosedError)
   })
 
   it("rejects when the tool call is cancelled", async () => {

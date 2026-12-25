@@ -219,6 +219,6 @@ describe("registerSettingsSection", () => {
 describe("client half", () => {
   it("keeps the tool cards independent of the Settings service", async () => {
     const { inject } = await import("../src/client/index")
-    expect(inject).toEqual(["slots", "locale", "remote"])
+    expect(inject).toEqual(["slots", "locale", "remote", "uiSession"])
   })
 })

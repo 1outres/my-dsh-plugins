@@ -8,8 +8,17 @@ export interface SlotRegistration {
   readonly id?: string
   readonly key?: string
   readonly order?: number
+  readonly priority?: number
   readonly label?: string | (() => string)
   readonly locale?: string
+  readonly select?: (props: ComposerOwnerProps) => unknown
+  readonly inject?: () => Record<string, unknown>
+}
+
+export interface ComposerOwnerProps {
+  readonly sessionId: string | undefined
+  readonly session: unknown
+  readonly pendingInteraction: unknown
 }
 
 export interface SlotsService {
@@ -61,7 +70,7 @@ export interface LocaleService {
 export interface RemoteAnswerResult {
   ok: boolean
   value?: { accepted: boolean }
-  error?: { message?: string }
+  error?: { code?: string; message?: string }
 }
 
 export interface RemoteStreamHandle extends AsyncIterable<RemotePromptEvent> {
@@ -78,6 +87,23 @@ export interface RemoteService {
   remotePrompt: PromptRemote
 }
 
+export interface PendingInteractionBase {
+  readonly key: string
+  readonly kind: string
+  readonly sessionId: string
+}
+
+export type PendingInteractionPublisher<T extends PendingInteractionBase> = (
+  interaction: T,
+  delegate: () => Promise<void>,
+) => () => void
+
+export interface UiSessionService {
+  registerPendingInteraction<T extends PendingInteractionBase>(
+    precedence: (interaction: T) => number,
+  ): PendingInteractionPublisher<T>
+}
+
 /** The slice of the browser Cordis context this plugin uses. */
 export interface ClientContext {
   effect(effect: () => (() => void) | Promise<void> | undefined, label?: string): void
@@ -86,6 +112,7 @@ export interface ClientContext {
   slots: SlotsService
   locale: LocaleService
   remote: RemoteService
+  uiSession: UiSessionService
   inject(deps: string[], callback: (scope: SettingsClientContext) => void): void
 }
 
@@ -121,7 +148,8 @@ export interface ToolCallProps {
 }
 
 export interface PromptBridge {
-  get(callId: string): RemotePromptRequest | undefined
+  waiting(callId: string): boolean
+  isOpen(promptId: string): boolean
   subscribe(listener: () => void): () => void
   answer(prompt: RemotePromptRequest, answer: RemotePromptAnswer): Promise<void>
   dispose(): void

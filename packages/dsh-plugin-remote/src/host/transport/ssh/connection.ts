@@ -5,6 +5,7 @@ import { join } from "node:path"
 import type { ExecResult, RemoteTarget, SshTarget } from "../../../shared/types"
 import { truncateTail } from "../../output"
 import { runProcess } from "../../process"
+import { PromptCancelledError } from "../../prompts/broker"
 import type { SecretStore } from "../../secrets/store"
 import type { FileHashOutcome, FileReadOutcome, ShellHandle, TransportPrompter } from "../transport"
 import { classifyAskpassPrompt } from "./askpass-prompt"
@@ -39,7 +40,12 @@ interface MasterState {
   ready: boolean
   connecting?: Promise<void>
   passwordlessSudo?: boolean
-  failure?: string
+  failure?: MasterFailure
+}
+
+interface MasterFailure {
+  readonly kind: string
+  readonly message: string
 }
 
 const SHELL_CLOSE_WAIT_MS = 5000
@@ -441,7 +447,7 @@ export class SshConnections {
             return this.#markReady(state, child)
           }
         }
-        if (child.exitCode !== null) {
+        if (hasExited(child)) {
           if (child.exitCode !== 0 || Date.now() > graceUntil) {
             await closed
             return failureOf(state.failure, stderr)
@@ -491,21 +497,43 @@ export class SshConnections {
       const question = classifyAskpassPrompt(prompt)
       if (question.kind === "hostkey") {
         if (question.changed) {
-          state.failure = "The remote host key changed. Refusing to connect."
+          state.failure = {
+            kind: "REMOTE_HOST_KEY_CHANGED",
+            message: "The remote host key changed. Refusing to connect.",
+          }
           return "no"
         }
         const accepted = await prompter.hostKey(target, question.hostKey)
-        if (!accepted) state.failure = "The user refused the host key."
+        if (!accepted)
+          state.failure = {
+            kind: "REMOTE_HOST_KEY_REFUSED",
+            message: "The user refused the host key.",
+          }
         return accepted ? "yes" : "no"
       }
       if (question.kind === "secret") {
         const stored = this.#options.secrets.get(this.#sessionId, target.name, question.field)
         if (stored !== undefined) return stored
-        const value = await prompter.secret(target, question.field, {})
+        const value = await this.#askpassSecret(state, prompter.secret(target, question.field, {}))
         this.#options.secrets.set(this.#sessionId, target.name, question.field, value)
         return value
       }
-      return await prompter.secret(target, "response", { label: question.label })
+      return await this.#askpassSecret(
+        state,
+        prompter.secret(target, "response", { label: question.label }),
+      )
+    }
+  }
+
+  async #askpassSecret(state: MasterState, pending: Promise<string>): Promise<string> {
+    try {
+      return await pending
+    } catch (error) {
+      if (error instanceof PromptCancelledError) {
+        state.failure = { kind: error.code, message: error.message }
+        state.child?.kill("SIGTERM")
+      }
+      throw error
     }
   }
 
@@ -641,17 +669,10 @@ async function socketReady(path: string): Promise<boolean> {
 }
 
 function failureOf(
-  setByAskpass: string | undefined,
+  setByAskpass: MasterFailure | undefined,
   stderr: string,
 ): { kind: string; message: string } {
-  if (setByAskpass !== undefined) {
-    return {
-      kind: setByAskpass.includes("changed")
-        ? "REMOTE_HOST_KEY_CHANGED"
-        : "REMOTE_HOST_KEY_REFUSED",
-      message: setByAskpass,
-    }
-  }
+  if (setByAskpass !== undefined) return setByAskpass
   if (/permission denied|too many authentication failures|authentication failed/iu.test(stderr)) {
     return { kind: "auth", message: "SSH authentication failed" }
   }

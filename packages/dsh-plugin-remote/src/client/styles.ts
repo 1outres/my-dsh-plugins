@@ -124,6 +124,106 @@ export const REMOTE_CSS = `
   margin-top: 8px;
   color: var(--dsw-alias-state-warn-label);
 }
+[data-remote-plugin] .remote-composer-root {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  padding: 8px calc(var(--dsh-composer-side-clearance) + 16px) 12px;
+}
+[data-remote-plugin] .remote-composer-card {
+  overflow: hidden;
+  width: 100%;
+  max-width: var(--dsh-composer-card-max-width);
+  border: 1px solid var(--dsw-alias-state-warn-secondary);
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsw-specific-input-major);
+  box-shadow: var(--dsw-shadow-lv2);
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+}
+[data-remote-plugin] .remote-composer-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  background: var(--dsw-alias-state-warn-tertiary);
+  color: var(--dsw-alias-state-warn-primary);
+  font-size: 13px;
+  line-height: 18px;
+}
+[data-remote-plugin] .remote-composer-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--dsw-alias-state-warn-primary);
+}
+[data-remote-plugin] .remote-composer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-sizing: border-box;
+  max-height: var(--dsh-composer-text-max-height);
+  overflow-y: auto;
+  padding: 12px 16px 4px;
+}
+[data-remote-plugin] .remote-composer-note {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+[data-remote-plugin] .remote-composer-title {
+  color: var(--dsw-alias-label-primary);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 24px;
+}
+[data-remote-plugin] .remote-composer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px 14px;
+}
+[data-remote-plugin] .remote-composer-button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 36px;
+  border: none;
+  border-radius: var(--dsw-radius-md);
+  cursor: pointer;
+  padding: 0 14px;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--dsw-alias-label-primary);
+  background: transparent;
+}
+[data-remote-plugin] .remote-composer-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+[data-remote-plugin] .remote-composer-button-outline {
+  border: 0.5px solid transparent;
+  background: transparent;
+  box-shadow: inset 0 0 0 var(--dsh-hairline-width, 0.5px) var(--dsw-alias-border-l3);
+}
+[data-remote-plugin] .remote-composer-button-primary {
+  background: var(--dsw-alias-button-primary-fill);
+  color: var(--dsw-alias-label-primary-foreground);
+}
+@media (hover: hover) {
+  [data-remote-plugin] .remote-composer-button-outline:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+  [data-remote-plugin] .remote-composer-button-primary:hover:not(:disabled) {
+    background: var(--dsw-alias-button-primary-hover);
+  }
+}
 [data-remote-plugin] .remote-pre {
   margin: 8px 0 0;
   padding: 8px;

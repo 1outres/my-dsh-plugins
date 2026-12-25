@@ -1,7 +1,4 @@
-import { type FormEvent, useCallback, useState, useSyncExternalStore } from "react"
-import type { RemoteHostKey, RemotePromptAnswer, RemotePromptRequest } from "../shared/types"
-import { summaryTargetOf } from "./prompt-target"
-import { TargetSummary } from "./TargetSummary"
+import { useCallback, useSyncExternalStore } from "react"
 import type { ContentBlock, PromptBridge, ToolCallBlock, ToolCallProps, Translate } from "./types"
 
 export interface RemoteToolViewProps extends ToolCallProps {
@@ -30,10 +27,7 @@ export const REMOTE_TOOL_NAMES: readonly string[] = TOOL_NAMES
 /** One card for every remote_* tool call. */
 export function RemoteToolView(props: RemoteToolViewProps): React.JSX.Element {
   const block = props.block as Partial<ToolCallBlock>
-  const prompt = usePrompt(props.bridge, props.callId)
-  if (prompt !== undefined) {
-    return <PromptCard key={prompt.id} prompt={prompt} bridge={props.bridge} t={props.t} />
-  }
+  const waiting = useWaiting(props.bridge, props.callId)
   return (
     <ResultRow
       block={block}
@@ -41,174 +35,15 @@ export function RemoteToolView(props: RemoteToolViewProps): React.JSX.Element {
       toolName={props.toolName}
       t={props.t}
       callId={props.callId}
+      waiting={waiting}
     />
   )
 }
 
-function usePrompt(bridge: PromptBridge, callId: string): RemotePromptRequest | undefined {
+function useWaiting(bridge: PromptBridge, callId: string): boolean {
   const subscribe = useCallback((listener: () => void) => bridge.subscribe(listener), [bridge])
-  const snapshot = useCallback(() => bridge.get(callId), [bridge, callId])
-  return useSyncExternalStore(subscribe, snapshot)
-}
-
-interface PromptCardProps {
-  prompt: RemotePromptRequest
-  bridge: PromptBridge
-  t: Translate
-}
-
-function PromptCard({ prompt, bridge, t }: PromptCardProps): React.JSX.Element {
-  const [values, setValues] = useState<Record<string, string>>({})
-  const [reason, setReason] = useState("")
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | undefined>(undefined)
-
-  const answer = async (payload: RemotePromptAnswer): Promise<void> => {
-    if (busy) return
-    setBusy(true)
-    setError(undefined)
-    try {
-      await bridge.answer(prompt, payload)
-    } catch (caught) {
-      setBusy(false)
-      setError(caught instanceof Error ? caught.message : String(caught))
-    }
-  }
-
-  const submitValues = (event: FormEvent): void => {
-    event.preventDefault()
-    if (prompt.kind === "hostkey") {
-      void answer({ decision: "approve" })
-      return
-    }
-    if (prompt.kind === "secret") {
-      void answer({ decision: "submit", values })
-      return
-    }
-    void answer({ decision: "approve", values })
-  }
-
-  const reject = (): void => {
-    void answer({
-      decision: "reject",
-      ...(reason.trim().length === 0 ? {} : { reason: reason.trim() }),
-    })
-  }
-
-  const summaryTarget = summaryTargetOf(prompt)
-  const title =
-    prompt.kind === "register"
-      ? t("card.register.title")
-      : prompt.kind === "hostkey"
-        ? t("card.hostkey.title")
-        : t("card.secret.title")
-
-  return (
-    <form className="remote-card remote-card-waiting" onSubmit={submitValues}>
-      <div className="remote-head">
-        <span>{title}</span>
-        <span className="remote-badge">{t("state.waiting")}</span>
-      </div>
-      {prompt.retry === true ? (
-        <div className="remote-warning">{t("card.secret.retry")}</div>
-      ) : null}
-      {prompt.detail !== undefined && prompt.kind !== "register" ? (
-        <div className="remote-summary">{prompt.detail}</div>
-      ) : null}
-      {summaryTarget !== undefined ? (
-        <>
-          <div className="remote-summary">
-            {prompt.kind === "register"
-              ? t("card.register.detail")
-              : t("card.secret.trustedDetail")}
-          </div>
-          <TargetSummary target={summaryTarget} t={t} />
-        </>
-      ) : null}
-      {prompt.kind === "hostkey" ? <HostKeySummary hostKey={prompt.hostKey} t={t} /> : null}
-      {prompt.fields.map((field) => (
-        <div className="remote-field" key={field.name}>
-          <label htmlFor={`remote-${prompt.id}-${field.name}`}>
-            {fieldLabel(t, field.name, field.label)}
-          </label>
-          <input
-            id={`remote-${prompt.id}-${field.name}`}
-            className="remote-input"
-            type={field.masked ? "password" : "text"}
-            autoComplete="off"
-            disabled={busy}
-            required
-            value={values[field.name] ?? ""}
-            onChange={(event) => setValues({ ...values, [field.name]: event.target.value })}
-          />
-        </div>
-      ))}
-      {prompt.kind === "register" ? (
-        <div className="remote-field">
-          <label htmlFor={`remote-${prompt.id}-reason`}>{t("card.reason")}</label>
-          <textarea
-            id={`remote-${prompt.id}-reason`}
-            className="remote-textarea"
-            disabled={busy}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-          />
-        </div>
-      ) : null}
-      {error !== undefined ? <div className="remote-error">{error}</div> : null}
-      <div className="remote-actions">
-        {prompt.kind === "register" ? (
-          <button
-            className="remote-button remote-button-danger"
-            type="button"
-            disabled={busy}
-            onClick={reject}
-          >
-            {t("card.register.reject")}
-          </button>
-        ) : null}
-        {prompt.kind === "hostkey" ? (
-          <button
-            className="remote-button remote-button-danger"
-            type="button"
-            disabled={busy}
-            onClick={reject}
-          >
-            {t("card.hostkey.reject")}
-          </button>
-        ) : null}
-        <button className="remote-button remote-button-primary" type="submit" disabled={busy}>
-          {prompt.kind === "register"
-            ? t("card.register.approve")
-            : prompt.kind === "hostkey"
-              ? t("card.hostkey.accept")
-              : t("card.secret.submit")}
-        </button>
-      </div>
-    </form>
-  )
-}
-
-function HostKeySummary({
-  hostKey,
-  t,
-}: {
-  hostKey: RemoteHostKey | undefined
-  t: Translate
-}): React.JSX.Element {
-  return (
-    <>
-      <div className="remote-summary">{t("card.hostkey.detail")}</div>
-      <dl className="remote-grid">
-        <dt>{t("label.hostKeyHost")}</dt>
-        <dd>{hostKey?.host ?? ""}</dd>
-        <dt>{t("label.algorithm")}</dt>
-        <dd>{hostKey?.algorithm ?? ""}</dd>
-        <dt>{t("label.fingerprint")}</dt>
-        <dd className="remote-fingerprint">{hostKey?.fingerprint ?? ""}</dd>
-      </dl>
-    </>
-  )
+  const snapshot = useCallback(() => bridge.waiting(callId), [bridge, callId])
+  return useSyncExternalStore(subscribe, snapshot, snapshot)
 }
 
 interface ResultRowProps {
@@ -217,15 +52,17 @@ interface ResultRowProps {
   toolName: string
   callId: string
   t: Translate
+  waiting: boolean
 }
 
-function ResultRow({ block, phase, toolName, t }: ResultRowProps): React.JSX.Element {
+function ResultRow({ block, phase, toolName, t, waiting }: ResultRowProps): React.JSX.Element {
   const title = translateOr(t, `title.${toolName}`, toolName)
   const summary = summaryOf(block)
   const text = contentText(block)
   const isError = block.isError === true
-  const status =
-    phase === "result"
+  const status = waiting
+    ? t("state.waiting")
+    : phase === "result"
       ? isError
         ? t("state.error")
         : undefined
@@ -276,11 +113,6 @@ function contentText(block: Partial<ToolCallBlock>): string {
     .filter((part) => part.type === "text")
     .map((part) => part.text ?? "")
     .join("\n")
-}
-
-function fieldLabel(t: Translate, name: string, fallback: string): string {
-  const translated = t(`field.${name}`)
-  return translated === `field.${name}` ? fallback : translated
 }
 
 function translateOr(t: Translate, key: string, fallback: string): string {

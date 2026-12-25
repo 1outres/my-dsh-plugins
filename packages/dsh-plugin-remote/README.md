@@ -47,13 +47,16 @@ agent reads it with `remote_target_list`.
 1. The agent calls `remote_target_add` with the destination, an optional jump
    target, optional `-o` options, and a list of password field names. For a
    serial target it names an authorized agent and a device path instead.
-2. A card appears in the Web UI. It shows the destination or the serial agent
-   and device, the SSH options or the agent fingerprint, and one masked input
-   per password field. Approve it or reject it with a reason; the reason reaches
-   the model.
+2. A card appears in the composer seat of that session in the Web UI, also
+   when the session is not open in the browser. It shows the destination or the
+   serial agent and device, the SSH options or the agent fingerprint, and one
+   masked input per password field. Approve it or reject it with a reason; the
+   reason reaches the model. The tool row in the chat shows that the call waits
+   for you.
 3. While the connection opens, an unknown SSH host key and any password the
-   registration did not collect appear in the same card. Accept the host key
-   only when you expect the host.
+   registration did not collect appear as cards in the same composer seat.
+   Accept the host key only when you expect the host. Cancel a password card to
+   stop the connection without retrying; nothing is stored.
 4. A target is recorded only after the connection succeeds.
 
 ## Trusted destinations

@@ -19,6 +19,28 @@ export class PromptAnswerError extends Error {
   }
 }
 
+export class PromptClosedError extends Error {
+  readonly code = "REMOTE_PROMPT_CLOSED"
+
+  constructor() {
+    super("This prompt is no longer waiting for an answer")
+    this.name = "PromptClosedError"
+  }
+}
+
+export class PromptCancelledError extends Error {
+  readonly code = "REMOTE_PROMPT_CANCELLED"
+
+  constructor(reason?: string) {
+    super(
+      reason === undefined || reason.length === 0
+        ? "The user cancelled the password input"
+        : reason,
+    )
+    this.name = "PromptCancelledError"
+  }
+}
+
 interface Pending {
   request: RemotePromptRequest
   resolve: (answer: RemotePromptAnswer) => void
@@ -59,8 +81,7 @@ export class PromptBroker {
 
   answer(id: string, answer: RemotePromptAnswer): void {
     const pending = this.#pending.get(id)
-    if (pending === undefined)
-      throw new PromptAnswerError("This prompt is no longer waiting for an answer")
+    if (pending === undefined) throw new PromptClosedError()
     assertAnswer(pending.request, answer)
     this.#settle(id)
     pending.resolve(answer)
@@ -139,8 +160,8 @@ function assertAnswer(request: RemotePromptRequest, answer: RemotePromptAnswer):
   if (request.kind === "hostkey" && answer.decision === "submit") {
     throw new PromptAnswerError("A host key card accepts or rejects the key")
   }
-  if (request.kind === "secret" && answer.decision !== "submit") {
-    throw new PromptAnswerError("A secret card needs a value")
+  if (request.kind === "secret" && answer.decision !== "submit" && answer.decision !== "reject") {
+    throw new PromptAnswerError("A secret card needs a value or a rejection")
   }
   if (answer.values !== undefined) {
     const declared = new Set(request.fields.map((field) => field.name))
@@ -151,7 +172,7 @@ function assertAnswer(request: RemotePromptRequest, answer: RemotePromptAnswer):
         throw new PromptAnswerError(`${JSON.stringify(name)} must be a string`)
     }
   }
-  if (request.kind === "secret") {
+  if (request.kind === "secret" && answer.decision === "submit") {
     const missing = request.fields.find((field) => answer.values?.[field.name] === undefined)
     if (missing !== undefined) {
       throw new PromptAnswerError(`A secret card needs a value for ${JSON.stringify(missing.name)}`)

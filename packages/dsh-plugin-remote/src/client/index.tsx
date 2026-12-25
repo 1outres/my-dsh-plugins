@@ -1,12 +1,20 @@
+import type { RemotePromptAnswer, RemotePromptRequest } from "../shared/types"
 import { createPromptBridge } from "./bridge"
 import { en, ja, zh } from "./i18n"
+import {
+  pendingCopyOf,
+  type RemotePendingInteraction,
+  selectRemotePending,
+  titleKeyOf,
+} from "./pending"
+import { RemotePendingCard } from "./RemotePendingCard"
 import { REMOTE_TOOL_NAMES, RemoteToolView } from "./RemoteToolView"
 import { registerSettingsSection } from "./settings/register"
 import { REMOTE_CSS } from "./styles"
 import type { ClientContext, ToolCallProps } from "./types"
 
 /** Cordis services required by the browser half. */
-export const inject = ["slots", "locale", "remote"]
+export const inject = ["slots", "locale", "remote", "uiSession"]
 
 const NAMESPACE = "remote"
 const PLUGIN_ID = "@loutres/dsh-plugin-remote"
@@ -35,8 +43,31 @@ export async function apply(ctx: ClientContext): Promise<void> {
 
   ctx.inject(["configForms"], (scope) => registerSettingsSection(scope, t))
 
-  const bridge = await createPromptBridge(ctx)
+  const publish = ctx.uiSession.registerPendingInteraction<RemotePendingInteraction>(() => 0)
+  const copyOf = (prompt: RemotePromptRequest) => pendingCopyOf(prompt, t(titleKeyOf(prompt.kind)))
+  const bridge = await createPromptBridge(ctx, publish, copyOf)
   ctx.effect(() => () => bridge.dispose(), "remote: card bridge")
+
+  ctx.effect(
+    () =>
+      ctx.slots.inject("conversation.composer", () =>
+        ctx.slots.register(
+          {
+            name: "conversation.composer",
+            priority: 1,
+            select: ({ pendingInteraction }) => selectRemotePending(pendingInteraction),
+            locale: NAMESPACE,
+            inject: () => ({
+              answer: (pending: RemotePendingInteraction, answer: RemotePromptAnswer) =>
+                bridge.answer(pending.prompt, answer),
+              isOpen: (promptId: string) => bridge.isOpen(promptId),
+            }),
+          },
+          RemotePendingCard,
+        ),
+      ),
+    "remote: pending cards",
+  )
 
   const view = (props: ToolCallProps): React.JSX.Element => (
     <RemoteToolView {...props} bridge={bridge} t={t} />

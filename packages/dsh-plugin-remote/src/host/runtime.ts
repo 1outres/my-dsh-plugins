@@ -7,7 +7,7 @@ import type {
   RemoteTargetsView,
 } from "../shared/types"
 import type { LoggerLike } from "./logger"
-import type { PromptBroker } from "./prompts/broker"
+import { type PromptBroker, PromptCancelledError } from "./prompts/broker"
 import { secretFieldLabel } from "./prompts/labels"
 import type { SecretStore } from "./secrets/store"
 import type { SerialAgents } from "./serial/agents"
@@ -78,8 +78,7 @@ export class CallPrompter implements TransportPrompter {
       fields: [{ name: field, label: secretFieldLabel(field, options.label), masked: true }],
       retry: options.retry === true,
     })
-    if (answer.decision !== "submit")
-      throw new Error(answer.reason ?? "The user cancelled the password input")
+    if (answer.decision !== "submit") throw new PromptCancelledError(answer.reason)
     const value = answer.values?.[field]
     if (value === undefined || value.length === 0)
       throw new Error("The user submitted an empty value")
@@ -126,8 +125,7 @@ export class CallPrompter implements TransportPrompter {
       target,
       fields: fields.map((name) => ({ name, label: secretFieldLabel(name), masked: true })),
     })
-    if (answer.decision !== "submit")
-      throw new Error(answer.reason ?? "The user cancelled the password input")
+    if (answer.decision !== "submit") throw new PromptCancelledError(answer.reason)
     const values = answer.values ?? {}
     if (fields.some((field) => (values[field] ?? "").length === 0))
       throw new Error("The user submitted an empty value")
