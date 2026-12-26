@@ -10,6 +10,7 @@ import {
 import { imageRef } from "../support/attachments"
 
 const BUDGET = 2048 * 2048
+const MAX_EDGE = 3000
 
 describe("imageRequestTarget", () => {
   it.each([
@@ -23,10 +24,30 @@ describe("imageRequestTarget", () => {
     [8192, 8192],
   ])("scales %ix%i the way DSH does", (width, height) => {
     const target = imageRequestTarget(imageRef({ width, height }))
-    const expected = requestImageDimensions(width, height, BUDGET)
+    const expected = requestImageDimensions(width, height, BUDGET, MAX_EDGE, MAX_EDGE)
     expect({ width: target.width, height: target.height }).toEqual(expected)
     expect(target.maxImageBytes).toBe(1024 * 1024)
     expect(target.imageTargetBytes).toBe(1024 * 1024)
+  })
+
+  it.each([
+    [3017, 1390],
+    [4265, 983],
+    [1390, 3017],
+    [983, 4265],
+    [3001, 1],
+  ])("keeps both edges of %ix%i within the many-image limit", (width, height) => {
+    const target = imageRequestTarget(imageRef({ width, height }))
+    expect(Math.max(target.width, target.height)).toBe(MAX_EDGE)
+    expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(1)
+  })
+
+  it.each([
+    [3000, 1000],
+    [1000, 3000],
+  ])("does not scale %ix%i, which is at the limit", (width, height) => {
+    const target = imageRequestTarget(imageRef({ width, height }))
+    expect({ width: target.width, height: target.height }).toEqual({ width, height })
   })
 })
 

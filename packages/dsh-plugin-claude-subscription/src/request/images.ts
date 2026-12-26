@@ -8,6 +8,7 @@ import type { ImageBlock, RequestMessage } from "@deepseek-ai/dsh-llm"
 import { FailureCode, NativeFailure } from "../errors"
 
 const MAX_REQUEST_IMAGE_PIXELS = 2048 * 2048
+const MAX_REQUEST_IMAGE_EDGE = 3000
 const MAX_REQUEST_IMAGE_BYTES = 1024 * 1024
 const MAX_REQUEST_IMAGES_BASE64_BYTES = 20 * 1024 * 1024
 
@@ -38,10 +39,14 @@ export interface AttachmentReader {
 export type RequestImages = ReadonlyMap<string, ImageVersion>
 
 function scaledDimensions(width: number, height: number): { width: number; height: number } {
-  const scale = Math.min(1, Math.sqrt(MAX_REQUEST_IMAGE_PIXELS / (width * height)))
-  if (scale === 1) return { width, height }
   const longSide = Math.max(width, height)
   const shortSide = Math.min(width, height)
+  const scale = Math.min(
+    1,
+    Math.sqrt(MAX_REQUEST_IMAGE_PIXELS / (width * height)),
+    MAX_REQUEST_IMAGE_EDGE / longSide,
+  )
+  if (scale === 1) return { width, height }
   let long = Math.max(1, Math.floor(longSide * scale))
   let short = Math.max(1, Math.round((long * shortSide) / longSide))
   while (long * short > MAX_REQUEST_IMAGE_PIXELS && long > 1) {
