@@ -33,6 +33,18 @@ vi.mock("../src/request/prepare", () => ({ prepareRequest: vi.fn() }))
 
 const NAMESPACE = "claude-subscription-row"
 
+interface BotBackend {
+  readonly provider: string
+  supports(model: string): Promise<boolean>
+  enabled(sessionId: string): boolean
+  setEnabled(sessionId: string, enabled: boolean): Promise<void>
+}
+
+interface InjectedScope {
+  get(name: string): unknown
+  effect(run: () => (() => void) | undefined): () => void
+}
+
 describe("plugin entry", () => {
   let adapter: LlmAdapter
   let routes: string[]
@@ -43,6 +55,9 @@ describe("plugin entry", () => {
   let domainClose: ReturnType<typeof vi.fn>
   let rows: Map<string, FastModeRecord>
   let effects: (() => void)[]
+  let bot: unknown
+  let injectCalls: { deps: string[]; callback: (scope: InjectedScope) => void }[]
+  let currentChild: { effects: (() => void)[] } | undefined
   const subprocess = { spawn: vi.fn(), resolveExecutable: vi.fn() }
 
   const table = {
@@ -83,6 +98,12 @@ describe("plugin entry", () => {
         const dispose = run()
         if (typeof dispose === "function") effects.push(dispose)
       },
+      inject: (deps: string[], callback: (scope: InjectedScope) => void) => {
+        injectCalls.push({ deps, callback })
+        effects.push(() => disposeChild())
+        if (bot !== undefined) activateBot()
+        return {}
+      },
       storageDomain: {
         open: async (spec: unknown) => {
           opened.push(spec)
@@ -92,6 +113,34 @@ describe("plugin entry", () => {
       fiber,
     }
     return apply(ctx as unknown as Context, Config(raw))
+  }
+
+  function activateBot() {
+    const call = injectCalls[0]
+    if (call === undefined) throw new Error("the plugin did not inject the bot service")
+    disposeChild()
+    const child = { effects: [] as (() => void)[] }
+    currentChild = child
+    call.callback({
+      get: (name) =>
+        name === "bot" ? bot : (getService as unknown as (service: string) => unknown)(name),
+      effect: (run) => {
+        const dispose = run()
+        if (typeof dispose === "function") child.effects.push(dispose)
+        return () => {}
+      },
+    })
+  }
+
+  function disposeChild() {
+    const child = currentChild
+    currentChild = undefined
+    if (child === undefined) return
+    for (const dispose of child.effects.splice(0).reverse()) dispose()
+  }
+
+  async function unload() {
+    for (const dispose of effects.splice(0).reverse()) await dispose()
   }
 
   interface FastModeWiring {
@@ -121,6 +170,9 @@ describe("plugin entry", () => {
     domainClose = vi.fn(async () => {})
     rows = new Map()
     effects = []
+    bot = undefined
+    injectCalls = []
+    currentChild = undefined
     fastModeMock.instances.length = 0
     vi.mocked(discoverModels).mockResolvedValue([
       { id: "opus", name: "Opus 5.5", supportsFastMode: true },
@@ -209,6 +261,94 @@ describe("plugin entry", () => {
     const deps = fastModeDeps()
     await expect(deps.supports("opus")).resolves.toBe(true)
     await expect(deps.supports("sonnet")).resolves.toBe(false)
+  })
+
+  describe("the bot fast mode backend", () => {
+    it("asks for the optional bot service", async () => {
+      await start()
+      expect(injectCalls.map((call) => call.deps)).toEqual([["bot"]])
+      expect(warn).not.toHaveBeenCalled()
+    })
+
+    it("registers the backend when the bot service is there", async () => {
+      const unregister = vi.fn()
+      const register = vi.fn((_backend: BotBackend) => unregister)
+      bot = { registerFastModeBackend: register }
+      await start()
+      expect(register).toHaveBeenCalledTimes(1)
+      expect(register.mock.calls[0]?.[0].provider).toBe("claude-subscription")
+    })
+
+    it("registers the backend when the bot service appears later", async () => {
+      const register = vi.fn((_backend: BotBackend) => vi.fn())
+      await start()
+      expect(register).not.toHaveBeenCalled()
+      bot = { registerFastModeBackend: register }
+      activateBot()
+      expect(register).toHaveBeenCalledTimes(1)
+    })
+
+    it("registers again when the bot service is reloaded", async () => {
+      const firstUnregister = vi.fn()
+      const first = vi.fn((_backend: BotBackend) => firstUnregister)
+      bot = { registerFastModeBackend: first }
+      await start()
+      const second = vi.fn((_backend: BotBackend) => vi.fn())
+      bot = { registerFastModeBackend: second }
+      activateBot()
+      expect(firstUnregister).toHaveBeenCalledTimes(1)
+      expect(second).toHaveBeenCalledTimes(1)
+    })
+
+    it("unregisters the backend before it closes the domain", async () => {
+      const order: string[] = []
+      const register = vi.fn((_backend: BotBackend) => () => {
+        order.push("unregister")
+      })
+      domainClose = vi.fn(async () => {
+        order.push("close")
+      })
+      bot = { registerFastModeBackend: register }
+      await start()
+      await unload()
+      expect(order).toEqual(["unregister", "close"])
+    })
+
+    it("logs one warning and registers nothing with an older bot service", async () => {
+      bot = {}
+      await start()
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(String(warn.mock.calls[0]?.[0])).toMatch(/bot/)
+    })
+
+    it("gives the backend the adapter support and the fast mode store", async () => {
+      const register = vi.fn((_backend: BotBackend) => vi.fn())
+      bot = { registerFastModeBackend: register }
+      await start()
+      const backend = register.mock.calls[0]?.[0]
+      if (backend === undefined) throw new Error("the bot backend is not registered")
+      await expect(backend.supports("opus")).resolves.toBe(true)
+      await expect(backend.supports("sonnet")).resolves.toBe(false)
+      const sessionId = "11111111-1111-4111-8111-111111111111"
+      expect(backend.enabled(sessionId)).toBe(false)
+      await backend.setEnabled(sessionId, true)
+      expect(backend.enabled(sessionId)).toBe(true)
+      expect(fastModeDeps().store.enabled(sessionId)).toBe(true)
+      await fastModeDeps().store.setEnabled(sessionId, false)
+      expect(backend.enabled(sessionId)).toBe(false)
+    })
+
+    it("rejects a support check when model discovery fails, then asks again", async () => {
+      const register = vi.fn((_backend: BotBackend) => vi.fn())
+      bot = { registerFastModeBackend: register }
+      await start()
+      const backend = register.mock.calls[0]?.[0]
+      if (backend === undefined) throw new Error("the bot backend is not registered")
+      const failure = new NativeFailure("Not logged in", FailureCode.invalidCredential)
+      vi.mocked(discoverModels).mockRejectedValueOnce(failure)
+      await expect(backend.supports("opus")).rejects.toBe(failure)
+      await expect(backend.supports("opus")).resolves.toBe(true)
+    })
   })
 
   it("gives request preparation the state of its own session", async () => {

@@ -96,6 +96,11 @@ Turn it on or off for the current session from the model picker. The setting is
 offered only for a model the CLI says has a fast mode. The choice belongs to the
 session and is kept in DSH storage, so restarting DSH keeps it.
 
+When dsh-bots is installed, its `bot` service can also turn fast mode on or off
+for the sessions a bot manages. It reads and writes the same saved state as the
+model picker. dsh-bots is optional, so the provider works without it. An older
+dsh-bots that has no fast mode registration logs one warning and is not used.
+
 A fast mode request can be rejected with 429 or 529. The CLI then sends the same
 request once more at standard speed, with the `speed` field removed. The relay
 admits that one request and refuses every other extra one, so the call can

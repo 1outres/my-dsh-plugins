@@ -5,6 +5,8 @@ import type { LlmConfigurableProvider } from "@deepseek-ai/dsh-llm"
 import { ClaudeSubscriptionAdapter } from "./adapter"
 import { Config, type ParsedConfig, readSettings } from "./config"
 import { type NativeDeps, PROVIDER_ID } from "./contract"
+import type { FastModeApiDeps } from "./fast-mode/api"
+import { createBotFastModeBackend, isBotService } from "./fast-mode/bots"
 import { FAST_MODE_DOMAIN } from "./fast-mode/domain"
 import { ClaudeSubscriptionFastModeService } from "./fast-mode/service"
 import { createFastModeStore, type FastModeTable } from "./fast-mode/store"
@@ -112,8 +114,24 @@ export async function apply(ctx: Context, config: ParsedConfig): Promise<void> {
     warn: (message) => ctx.logger.warn(message),
   })
   ctx.llm.registerAdapter([PROVIDER_ID], adapter)
-  new ClaudeSubscriptionFastModeService(ctx, {
+  const fastModeDeps: FastModeApiDeps = {
     store,
     supports: (model) => adapter.supportsFastMode(model),
+  }
+  new ClaudeSubscriptionFastModeService(ctx, fastModeDeps)
+  let warnedAboutOlderBot = false
+  ctx.inject(["bot"], (scope) => {
+    const bot = scope.get("bot")
+    if (!isBotService(bot)) {
+      if (!warnedAboutOlderBot) {
+        warnedAboutOlderBot = true
+        ctx.logger.warn(`${PROVIDER_ID}: the bot service is too old to register fast mode`)
+      }
+      return
+    }
+    scope.effect(
+      () => bot.registerFastModeBackend(createBotFastModeBackend(fastModeDeps)),
+      "claude-subscription: bot fast mode",
+    )
   })
 }
