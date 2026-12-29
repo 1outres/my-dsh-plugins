@@ -125,7 +125,7 @@ html[${NO_PULL_ATTRIBUTE}] body {
 ${M} [data-conversation-content] {
   --dsh-composer-side-clearance: 8px;
 }
-${M} div[data-sidebar-drawer] > :has(> [data-slot="sidebar"]) {
+${M} div[data-sidebar-drawer] > [data-sidebar-mask] + div {
   padding-bottom: env(safe-area-inset-bottom);
 }
 ${M} [data-composer-seat] {
