@@ -55,7 +55,7 @@ describe("step filter", () => {
     expect(decision).toEqual({ kind: "enter", messages: [message("user"), message("goal")] })
   })
 
-  it("drops every default host notice of the preset", async () => {
+  it("drops the default host reminders and keeps the notices of finished work", async () => {
     const filter = createStepFilter({
       syncTranscript: async () => [],
       droppedSources: new Set(freehandConfig({}).droppedReminderSources),
@@ -86,6 +86,8 @@ describe("step filter", () => {
       kind: "enter",
       messages: [
         message("user"),
+        message("tool-jobs"),
+        message("subagent-settled"),
         message("skill-invocation"),
         message("agent-message"),
         message("goal"),

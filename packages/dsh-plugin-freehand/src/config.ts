@@ -170,7 +170,7 @@ export const Config = z.object({
     ),
   droppedReminderSources: z
     .array(z.string())
-    .default(["repeat-tool-reminder", "skill-catalog", "tool-jobs", "subagent-settled"])
+    .default(["repeat-tool-reminder", "skill-catalog"])
     .volatile()
     .description("Source kinds of host reminders that freehand agents do not receive."),
   models: z

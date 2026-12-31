@@ -37,12 +37,7 @@ describe("config", () => {
       instructionMaxChars: 40000,
       progressUpdates: true,
       prices: {},
-      droppedReminderSources: [
-        "repeat-tool-reminder",
-        "skill-catalog",
-        "tool-jobs",
-        "subagent-settled",
-      ],
+      droppedReminderSources: ["repeat-tool-reminder", "skill-catalog"],
       models: [
         { provider: "claude-subscription", model: "claude-opus-5-5" },
         { provider: "claude-subscription", model: "claude-opus-5-5[1m]" },
