@@ -1,15 +1,12 @@
-import { HarnessError } from "@deepseek-ai/dsh-error"
-import { describe, expect, it } from "vitest"
+import { LlmError } from "@deepseek-ai/dsh-llm"
+import { describe, expect, it, vi } from "vitest"
 import { isSubagentChild } from "../src/agent/child"
-import {
-  createModelGuard,
-  FreehandModelError,
-  MODEL_NOT_ALLOWED_CODE,
-} from "../src/agent/model-guard"
+import { createModelGuard, MODEL_NOT_ALLOWED_CODE } from "../src/agent/model-guard"
 
-function agentWith(origin?: string) {
+function agentWith(origin?: string, clear: () => void = () => {}) {
   return {
     id: "s1",
+    inbox: { clear },
     session: { header: origin === undefined ? { id: "s1" } : { id: "s1", origin } },
   } as never
 }
@@ -45,12 +42,40 @@ describe("model guard", () => {
     } catch (caught) {
       error = caught
     }
-    expect(error).toBeInstanceOf(FreehandModelError)
-    expect(error).toBeInstanceOf(HarnessError)
-    expect((error as HarnessError).code).toBe(MODEL_NOT_ALLOWED_CODE)
-    expect((error as Error).message).toBe(
-      'The freehand preset runs only with claude-subscription/claude-opus-5-5. This subagent uses orcarouter/deepseek/x. Start it again with one of these models, or with the "standard" preset.',
+    expect(error).toBeInstanceOf(LlmError)
+    expect((error as LlmError).failure).toEqual({
+      code: MODEL_NOT_ALLOWED_CODE,
+      message:
+        'The freehand preset runs only with claude-subscription/claude-opus-5-5. This subagent uses orcarouter/deepseek/x. Start it again with one of these models, or with the "standard" preset.',
+    })
+  })
+
+  it("empties the inbox of a blocked child so that the child ends and its parent is told", async () => {
+    const guard = createModelGuard(CONFIG)
+    const clear = vi.fn()
+    await expect(
+      guard(
+        {
+          agent: agentWith("subagent", clear),
+          modelSelection: { provider: "orcarouter", model: "deepseek/x" },
+        },
+        next,
+      ),
+    ).rejects.toThrow()
+    expect(clear).toHaveBeenCalledTimes(1)
+  })
+
+  it("keeps the inbox of a child with an allowed model", async () => {
+    const guard = createModelGuard(CONFIG)
+    const clear = vi.fn()
+    await guard(
+      {
+        agent: agentWith("subagent", clear),
+        modelSelection: { provider: "claude-subscription", model: "claude-opus-5-5" },
+      },
+      next,
     )
+    expect(clear).not.toHaveBeenCalled()
   })
 
   it("lets a subagent child with an allowed model pass", async () => {

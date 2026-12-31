@@ -359,9 +359,6 @@ importers:
       '@deepseek-ai/dsh-compaction':
         specifier: 0.4.0-rc.2
         version: 0.4.0-rc.2(7d3ede7757f7df811a09d517780092de)
-      '@deepseek-ai/dsh-error':
-        specifier: 0.4.0-rc.2
-        version: 0.4.0-rc.2(@deepseek-ai/cordis@4.3.0)
       '@deepseek-ai/dsh-home-paths':
         specifier: 0.4.0-rc.2
         version: 0.4.0-rc.2(@deepseek-ai/cordis@4.3.0)

@@ -177,10 +177,13 @@ match an entry exactly. The default models are:
 - `claude-subscription/claude-fable-5-2[1m]`
 
 A subagent child has no person to change its model, so the plugin blocks its
-first step when its model is not allowed. It throws `FreehandModelError` with
-code `FREEHAND_MODEL_NOT_ALLOWED`. The message lists the allowed models, the
-model the child uses, and the child preset id, so the parent agent can start
-the child again with another model or preset. The guard runs on the
+next step when its model is not allowed. It throws an `LlmError` with code
+`FREEHAND_MODEL_NOT_ALLOWED`. The message lists the allowed models, the model
+the child uses, and the child preset id; it is shown in the child session. The
+guard also empties the inbox of the child. DSH puts the input of a failed step
+back in the inbox, and a child with waiting input never ends, so its parent
+would wait without a notice. With an empty inbox the child ends, and the parent
+gets a `subagent-settled` notice that names the code. The guard runs on the
 `agent/pre-step` event and checks only sessions whose header origin is
 `subagent`; a session with a person is never blocked.
 
@@ -719,28 +722,28 @@ Some rows reach the model in other ways. The default
 `droppedReminderSources` handles the ones that are not the result of a call
 the model made:
 
-| Source                 | Where it comes from                                | What the preset does                                              |
-| ---------------------- | -------------------------------------------------- | ----------------------------------------------------------------- |
-| `repeat-tool-reminder` | DSH's repeat-call reminder                         | dropped (default since before the bridge)                         |
-| `tool-jobs`            | a background job of this session finishing         | dropped; the model can call `job_output` itself                   |
-| `skill-catalog`        | `tool-skill`'s list of available skills            | dropped; the first message already has Freehand's `<skills>` list |
-| `subagent-settled`     | the manager stating that a continuable child ended | dropped; a `subagent` call returns its answer itself              |
+| Source                 | Where it comes from                     | What the preset does                                              |
+| ---------------------- | --------------------------------------- | ----------------------------------------------------------------- |
+| `repeat-tool-reminder` | DSH's repeat-call reminder              | dropped (default since before the bridge)                         |
+| `skill-catalog`        | `tool-skill`'s list of available skills | dropped; the first message already has Freehand's `<skills>` list |
 
-Kept, because it is the result of a call the model made or the person's own
-input:
+Kept, because it is the result of a call the model made, news the model waits
+for, or the person's own input:
 
-| Source                                 | Where it comes from                                                         | What the preset does                                                 |
-| -------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `additionalContexts` of a bridged call | `tool-fs-search` notices, the spill policy's preview of an oversized result | passed to the bash call's deferred context, so the next step sees it |
-| `tool-goal`                            | the wrap-up note after `update_goal` completes or blocks                    | passed to the bash call's deferred context                           |
-| `ptc-mode`                             | the spill policy's retained file for an oversized result                    | passed to the bash call's deferred context                           |
-| `skill-invocation`                     | the person invoked a skill by name                                          | kept; it is the person's input                                       |
-| `agent-message`                        | another agent sent this one a message                                       | kept; it is content another agent authored                           |
-| `user-question-reply`                  | the person answered a question the model asked                              | kept; it is the answer to the model's own question                   |
-| `goal`                                 | a goal round                                                                | kept; goals work through the bridge                                  |
+| Source                                 | Where it comes from                                                           | What the preset does                                                 |
+| -------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `additionalContexts` of a bridged call | `tool-fs-search` notices, the spill policy's preview of an oversized result   | passed to the bash call's deferred context, so the next step sees it |
+| `tool-goal`                            | the wrap-up note after `update_goal` completes or blocks                      | passed to the bash call's deferred context                           |
+| `ptc-mode`                             | the spill policy's retained file for an oversized result                      | passed to the bash call's deferred context                           |
+| `skill-invocation`                     | the person invoked a skill by name                                            | kept; it is the person's input                                       |
+| `agent-message`                        | another agent sent this one a message                                         | kept; it is content another agent authored                           |
+| `subagent-settled`                     | a subagent ended; it holds the closing message or the failure code            | kept; a `subagent` call returns only the name of the child           |
+| `tool-jobs`                            | a background job of this session finished                                     | kept; nothing else tells the model that the job ended                |
+| `todo-reminder`                        | `tool-todo` repeats a list with open items after some steps without an update | kept; it is the list the model wrote                                 |
+| `user-question-reply`                  | the person answered a question the model asked                                | kept; it is the answer to the model's own question                   |
+| `goal`                                 | a goal round                                                                  | kept; goals work through the bridge                                  |
 
-`tool-todo` and the file tools of the mounted rows add no message of their
-own: the todo tool only registers its tools, and the file tools only add
+The file tools of the mounted rows add no message of their own. They only add
 prompt sections (removed) and post-execute notices for their own calls
 (passed through, above).
 
@@ -888,7 +891,7 @@ that leaves every value the same changes nothing. The schema uses no
 | `cleanup.maxOutputBytes`   | `2000000000`                                                                     | When all output files use more, the oldest are removed                                                                           |
 | `cleanup.intervalMinutes`  | `360`                                                                            | Time between sweeps after the startup one                                                                                        |
 | `prices`                   | empty                                                                            | USD per million tokens for `input`, `cacheRead`, `cacheWrite`, `output`, keyed by `provider/model`; wins over the built-in table |
-| `droppedReminderSources`   | `["repeat-tool-reminder", "skill-catalog", "tool-jobs", "subagent-settled"]`     | Source kinds of host reminders that freehand agents do not receive                                                               |
+| `droppedReminderSources`   | `["repeat-tool-reminder", "skill-catalog"]`                                      | Source kinds of host reminders that freehand agents do not receive                                                               |
 | `models`                   | the four `claude-subscription` models listed under [Model policy](#model-policy) | Models the freehand preset allows; both provider and model must match exactly; at least one entry                                |
 | `childPreset`              | `"standard"`                                                                     | Preset id a subagent child uses when the parent does not pick one                                                                |
 | `presetForOtherModels`     | `"standard"`                                                                     | Preset id a new session moves to when the person picks a model that freehand does not allow                                      |

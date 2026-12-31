@@ -1,17 +1,10 @@
 import type { Agent, PreStepDecision } from "@deepseek-ai/dsh-agent"
-import { HarnessError } from "@deepseek-ai/dsh-error"
+import { LlmError } from "@deepseek-ai/dsh-llm"
 import { modelAllowed, modelNotAllowedMessage } from "../core/model-policy"
 import type { ModelRoute } from "../core/types"
 import { isSubagentChild } from "./child"
 
 export const MODEL_NOT_ALLOWED_CODE = "FREEHAND_MODEL_NOT_ALLOWED"
-
-export class FreehandModelError extends HarnessError {
-  constructor(message: string) {
-    super(message, MODEL_NOT_ALLOWED_CODE)
-    this.name = "FreehandModelError"
-  }
-}
 
 export interface ModelGuardConfig {
   readonly models: readonly ModelRoute[]
@@ -31,9 +24,11 @@ export type ModelGuard = (
 export function createModelGuard(config: ModelGuardConfig): ModelGuard {
   return async (payload, next) => {
     if (isSubagentChild(payload.agent) && !modelAllowed(config.models, payload.modelSelection)) {
-      throw new FreehandModelError(
-        modelNotAllowedMessage(config.models, payload.modelSelection, config.childPreset),
-      )
+      payload.agent.inbox.clear()
+      throw LlmError.fromFailure({
+        code: MODEL_NOT_ALLOWED_CODE,
+        message: modelNotAllowedMessage(config.models, payload.modelSelection, config.childPreset),
+      })
     }
     return next()
   }

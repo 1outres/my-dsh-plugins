@@ -130,6 +130,7 @@ function setup(options: SetupOptions = {}) {
   const agent = {
     id: "s1",
     session,
+    inbox: { clear: () => log.push("inbox cleared") },
     steer: (message: UserMessage) => {
       steered.push(message)
     },
@@ -363,7 +364,7 @@ describe("agent entry", () => {
         async () => ({ kind: "enter", messages: [] }),
       ),
     ).rejects.toMatchObject({
-      name: "FreehandModelError",
+      name: "LlmError",
       code: "FREEHAND_MODEL_NOT_ALLOWED",
       message:
         'The freehand preset runs only with claude-subscription/claude-opus-5-5, claude-subscription/claude-opus-5-5[1m], claude-subscription/claude-fable-5-2, claude-subscription/claude-fable-5-2[1m]. This subagent uses orcarouter/deepseek/x. Start it again with one of these models, or with the "standard" preset.',
