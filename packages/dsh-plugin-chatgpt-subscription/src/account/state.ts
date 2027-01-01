@@ -1,0 +1,327 @@
+import type { CredentialKey, CredentialRecord } from "@deepseek-ai/dsh-credentials"
+import { type Grant, REFRESH_MARGIN_MS, type Registration, type TokenSet } from "../contract"
+import { ACCOUNT_KEY, InvalidGrantRecordError, parseGrantRecord } from "../credentials/grant"
+import { TokenRequestError } from "../oauth/token"
+
+export interface AccountCredentialPort {
+  readRecord(key: CredentialKey): Promise<CredentialRecord | undefined>
+  modifyRecord(
+    key: CredentialKey,
+    mutate: (current: CredentialRecord | undefined) => Promise<CredentialRecord | undefined>,
+  ): Promise<CredentialRecord | undefined>
+  deleteRecord(key: CredentialKey): Promise<void>
+}
+
+export interface AccountStorePort {
+  saveRegistration(registration: Registration): Promise<void>
+  setExpired(expired: boolean): Promise<void>
+}
+
+export interface AccountStatePorts {
+  readonly credentials: AccountCredentialPort
+  readonly store: AccountStorePort
+  readonly clearCatalog: () => Promise<void>
+  readonly now: () => number
+  readonly refresh: (input: {
+    refreshToken: string
+    clientId: string
+    signal: AbortSignal
+  }) => Promise<TokenSet>
+}
+
+export type GrantRead =
+  | { readonly kind: "absent" }
+  | { readonly kind: "valid"; readonly grant: Grant }
+  | { readonly kind: "invalid" }
+  | { readonly kind: "unavailable" }
+
+export type AccessTokenOutcome =
+  | { readonly kind: "token"; readonly accessToken: string }
+  | { readonly kind: "missing" }
+  | { readonly kind: "invalid" }
+  | { readonly kind: "terminal" }
+  | { readonly kind: "storage-failed" }
+  | { readonly kind: "retryable"; readonly error: TokenRequestError }
+
+export interface CompletionWrite {
+  readonly epoch: number
+  readonly registration: Registration
+  readonly grant?: Grant
+}
+
+export type CompletionResult = "saved" | "stale" | "storage-failed"
+
+function mergeGrant(previous: Grant, refreshed: TokenSet): Grant {
+  const idToken = refreshed.idToken ?? previous.idToken
+  return {
+    accessToken: refreshed.accessToken,
+    refreshToken: refreshed.refreshToken ?? previous.refreshToken,
+    clientId: previous.clientId,
+    subject: previous.subject,
+    email: previous.email,
+    ...(idToken === undefined ? {} : { idToken }),
+    expiresAt: refreshed.expiresAt,
+    scopes: [...refreshed.scopes],
+  }
+}
+
+function registrationOf(grant: Grant): Registration {
+  return { clientId: grant.clientId, subject: grant.subject, email: grant.email }
+}
+
+export class AccountState {
+  private epochValue = 0
+  private signOutValue = 0
+  private storageFailure = false
+  private requestController = new AbortController()
+  private refreshController = new AbortController()
+  private chain: Promise<void> = Promise.resolve()
+
+  constructor(private readonly ports: AccountStatePorts) {}
+
+  epoch(): number {
+    return this.epochValue
+  }
+
+  signal(): AbortSignal {
+    return this.requestController.signal
+  }
+
+  signOutGeneration(): number {
+    return this.signOutValue
+  }
+
+  storageFailed(): boolean {
+    return this.storageFailure
+  }
+
+  beginSignIn(): void {
+    this.bumpEpoch(false)
+  }
+
+  cancelSignIn(): void {
+    this.bumpEpoch(false)
+  }
+
+  async stop(): Promise<void> {
+    this.bumpEpoch(false)
+    await this.chain
+  }
+
+  async grant(): Promise<GrantRead> {
+    let record: CredentialRecord | undefined
+    try {
+      record = await this.ports.credentials.readRecord(ACCOUNT_KEY)
+    } catch {
+      return { kind: "unavailable" }
+    }
+    if (record === undefined) return { kind: "absent" }
+    try {
+      const grant = parseGrantRecord(record)
+      return grant === undefined ? { kind: "absent" } : { kind: "valid", grant }
+    } catch {
+      return { kind: "invalid" }
+    }
+  }
+
+  accessToken(): Promise<AccessTokenOutcome> {
+    const epoch = this.epochValue
+    return this.enqueue(async () => {
+      let failedRefreshToken: string | undefined
+      let record: CredentialRecord | undefined
+      try {
+        record = await this.ports.credentials.modifyRecord(ACCOUNT_KEY, async (current) => {
+          if (current === undefined) return undefined
+          const grant = parseGrantRecord(current)
+          if (grant === undefined) return undefined
+          if (grant.expiresAt - this.ports.now() >= REFRESH_MARGIN_MS) return undefined
+          failedRefreshToken = grant.refreshToken
+          const refreshed = await this.ports.refresh({
+            refreshToken: grant.refreshToken,
+            clientId: grant.clientId,
+            signal: this.refreshController.signal,
+          })
+          return { kind: "grant", payload: mergeGrant(grant, refreshed) }
+        })
+      } catch (error) {
+        if (error instanceof InvalidGrantRecordError) return { kind: "invalid" }
+        if (error instanceof TokenRequestError) {
+          if (error.terminal) {
+            if (failedRefreshToken !== undefined) {
+              const cleanup = await this.removeGrantIfRefreshToken(failedRefreshToken)
+              if (cleanup === "storage-failed") return { kind: "storage-failed" }
+            }
+            return { kind: "terminal" }
+          }
+          if (this.epochValue !== epoch) return { kind: "missing" }
+          return { kind: "retryable", error }
+        }
+        throw error
+      }
+      if (record === undefined) return { kind: "missing" }
+      let grant: Grant | undefined
+      try {
+        grant = parseGrantRecord(record)
+      } catch {
+        return { kind: "invalid" }
+      }
+      if (grant === undefined) return { kind: "missing" }
+      if (this.epochValue !== epoch) return { kind: "missing" }
+      return { kind: "token", accessToken: grant.accessToken }
+    })
+  }
+
+  completeSignIn(input: CompletionWrite): Promise<CompletionResult> {
+    return this.enqueue(async () => {
+      if (input.epoch !== this.epochValue) return "stale"
+      if (input.grant === undefined) {
+        const current = await this.currentGrantKind()
+        if (current === "error") return "storage-failed"
+        if (current === "valid") return "saved"
+        if (input.epoch !== this.epochValue) return "stale"
+        try {
+          await this.ports.store.saveRegistration(input.registration)
+        } catch {
+          return "storage-failed"
+        }
+        return "saved"
+      }
+      let committed = false
+      try {
+        await this.ports.credentials.modifyRecord(ACCOUNT_KEY, async () => {
+          if (this.epochValue !== input.epoch) return undefined
+          committed = true
+          return { kind: "grant", payload: input.grant }
+        })
+      } catch {
+        return "storage-failed"
+      }
+      if (!committed) return "stale"
+      if (this.epochValue === input.epoch) this.bumpEpoch(false)
+      this.storageFailure = false
+      try {
+        await this.ports.store.saveRegistration(input.registration)
+      } catch {}
+      try {
+        await this.ports.store.setExpired(false)
+      } catch {}
+      return "saved"
+    })
+  }
+
+  async signOut(): Promise<void> {
+    this.signOutValue += 1
+    this.bumpEpoch(true)
+    await this.enqueue(async () => {
+      let record: CredentialRecord | undefined
+      try {
+        record = await this.ports.credentials.readRecord(ACCOUNT_KEY)
+      } catch (error) {
+        this.storageFailure = true
+        throw error
+      }
+      let grant: Grant | undefined
+      if (record !== undefined) {
+        try {
+          grant = parseGrantRecord(record)
+        } catch {
+          grant = undefined
+        }
+      }
+      if (grant !== undefined) {
+        try {
+          await this.ports.store.saveRegistration(registrationOf(grant))
+        } catch (error) {
+          this.storageFailure = true
+          throw error
+        }
+      }
+      let failure: unknown
+      try {
+        await this.ports.credentials.deleteRecord(ACCOUNT_KEY)
+      } catch (error) {
+        failure = error
+      }
+      try {
+        await this.ports.store.setExpired(false)
+      } catch (error) {
+        failure ??= error
+      }
+      try {
+        await this.ports.clearCatalog()
+      } catch (error) {
+        failure ??= error
+      }
+      if (failure !== undefined) {
+        this.storageFailure = true
+        throw failure
+      }
+      this.storageFailure = false
+    })
+  }
+
+  private async currentGrantKind(): Promise<"valid" | "other" | "error"> {
+    let record: CredentialRecord | undefined
+    try {
+      record = await this.ports.credentials.readRecord(ACCOUNT_KEY)
+    } catch {
+      return "error"
+    }
+    if (record === undefined) return "other"
+    try {
+      const grant = parseGrantRecord(record)
+      return grant === undefined ? "other" : "valid"
+    } catch {
+      return "other"
+    }
+  }
+
+  private async removeGrantIfRefreshToken(
+    refreshToken: string,
+  ): Promise<"done" | "storage-failed"> {
+    let record: CredentialRecord | undefined
+    try {
+      record = await this.ports.credentials.readRecord(ACCOUNT_KEY)
+    } catch {
+      this.storageFailure = true
+      return "storage-failed"
+    }
+    if (record === undefined) return "done"
+    let grant: Grant | undefined
+    try {
+      grant = parseGrantRecord(record)
+    } catch {
+      return "done"
+    }
+    if (grant === undefined || grant.refreshToken !== refreshToken) return "done"
+    try {
+      await this.ports.store.saveRegistration(registrationOf(grant))
+      await this.ports.credentials.deleteRecord(ACCOUNT_KEY)
+      await this.ports.store.setExpired(true)
+    } catch {
+      this.storageFailure = true
+      return "storage-failed"
+    }
+    this.storageFailure = false
+    return "done"
+  }
+
+  private bumpEpoch(abortRefresh: boolean): void {
+    this.epochValue += 1
+    this.requestController.abort()
+    this.requestController = new AbortController()
+    if (abortRefresh) {
+      this.refreshController.abort()
+      this.refreshController = new AbortController()
+    }
+  }
+
+  private enqueue<T>(job: () => Promise<T>): Promise<T> {
+    const run = this.chain.then(job, job)
+    this.chain = run.then(
+      () => undefined,
+      () => undefined,
+    )
+    return run
+  }
+}

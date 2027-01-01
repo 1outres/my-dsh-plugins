@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "ChatGPT subscription",
+    "description": "Unofficial. Adds your own ChatGPT plan as a model provider through OpenAI's Sign in with ChatGPT flow."
+  }
+}
