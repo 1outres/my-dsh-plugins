@@ -44,6 +44,8 @@
       name: "@loutres/dsh-plugin-freehand"
     - id: chatgpt-subscription
       name: "@loutres/dsh-plugin-chatgpt-subscription"
+    - id: chatgpt-usage
+      name: "@loutres/dsh-plugin-chatgpt-usage"
 
 # An override replaces the row's whole config, so both fields are listed.
 - id: web

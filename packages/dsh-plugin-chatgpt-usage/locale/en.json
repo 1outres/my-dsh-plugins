@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "ChatGPT usage",
+    "description": "Shows the ChatGPT plan usage from the official Codex CLI in the sidebar footer. Needs the ChatGPT subscription plugin and the Codex CLI."
+  }
+}

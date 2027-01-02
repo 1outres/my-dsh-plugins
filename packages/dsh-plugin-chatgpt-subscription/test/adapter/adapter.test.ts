@@ -438,6 +438,28 @@ describe("subscription adapter", () => {
     expect(options?.maxTokens).toBe(500)
   })
 
+  it("announces the end of an answer for stream and prepareCall", async () => {
+    const onAnswerEnded = vi.fn()
+    const api: ProviderStreams = {
+      stream: vi.fn(() => errorStream("unused")),
+      streamSimple: vi.fn(() => errorStream("unused")),
+    }
+    const profile = {
+      ...createProfile([STORED]),
+      piProvider: createPiProvider(createPiModels([STORED]), api),
+    }
+    const ports = { ...portsFor(STORED), onAnswerEnded }
+    const { adapter } = adapterWith({ profile, ports })
+    const request = { provider: PROVIDER_ID, model: STORED.id, messages: [] }
+    for await (const _chunk of adapter.stream(request)) {
+    }
+    expect(onAnswerEnded).toHaveBeenCalledTimes(1)
+    const prepared = await adapter.prepareCall(PROVIDER_ID, STORED.id)
+    for await (const _chunk of prepared.stream(request)) {
+    }
+    expect(onAnswerEnded).toHaveBeenCalledTimes(2)
+  })
+
   it("maps an HTTP error body through the real pi-ai adapter", async () => {
     let authorization: string | undefined
     const server = await startServer((request, response) => {

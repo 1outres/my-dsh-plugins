@@ -26,6 +26,7 @@ bundle insert the same row id, so selecting both inserts that row twice.
 | [`@loutres/dsh-plugin-advisor`](packages/dsh-plugin-advisor)                           | Advisor              | `advisor`              | Gives the agent an `advisor` tool that asks a stronger model, set in Settings, for a plan, a correction, or a final check, with the whole conversation as context.                                                                          |
 | [`@loutres/dsh-plugin-background`](packages/dsh-plugin-background)                     | Background image     | `background`           | Paints an image behind the whole Web UI, with panel opacity, dim and blur controls.                                                                                                                                                         |
 | [`@loutres/dsh-plugin-chatgpt-subscription`](packages/dsh-plugin-chatgpt-subscription) | ChatGPT subscription | `chatgpt-subscription` | Unofficial. Adds your own ChatGPT plan as a model provider through OpenAI's Sign in with ChatGPT flow.                                                                                                                                      |
+| [`@loutres/dsh-plugin-chatgpt-usage`](packages/dsh-plugin-chatgpt-usage)               | ChatGPT usage        | `chatgpt-usage`        | Shows the ChatGPT plan usage from the official Codex CLI in a sidebar footer row or rail ring, when `chatgpt-subscription` is enabled.                                                                                                      |
 | [`@loutres/dsh-plugin-claude-subscription`](packages/dsh-plugin-claude-subscription)   | Claude subscription  | `claude-subscription`  | Unofficial. Adds your own Claude subscription as a model provider, through the official `claude` CLI.                                                                                                                                       |
 | [`@loutres/dsh-plugin-claude-usage`](packages/dsh-plugin-claude-usage)                 | Claude usage         | `claude-usage`         | Shows the remaining Claude subscription usage in a sidebar footer row or rail ring, when `claude-subscription` is enabled.                                                                                                                  |
 | [`@loutres/dsh-plugin-daily-workspace`](packages/dsh-plugin-daily-workspace)           | Daily workspace      | `daily-workspace`      | Creates today's `~/Documents/YYYY/MM/DD` folder and registers its year, month, and day folders as workspaces, so Workspace Tree grouping shows 2026 → 11 → 20 → sessions. **Open today** in the sidebar foot opens it.                      |
@@ -202,6 +203,10 @@ version, so the plugins are published before the bundle.
 packages/
   dsh-plugins/            @loutres/dsh-plugins — the bundle (patch + dependencies)
   dsh-plugin-background/  @loutres/dsh-plugin-background — host + browser halves
+  dsh-plugin-chatgpt-subscription/
+                          @loutres/dsh-plugin-chatgpt-subscription — LLM provider through Sign in with ChatGPT
+  dsh-plugin-chatgpt-usage/
+                          @loutres/dsh-plugin-chatgpt-usage — ChatGPT plan usage from the Codex CLI in the sidebar footer
   dsh-plugin-claude-subscription/
                           @loutres/dsh-plugin-claude-subscription — LLM provider on the `claude` CLI
   dsh-plugin-claude-usage/

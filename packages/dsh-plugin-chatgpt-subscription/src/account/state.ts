@@ -23,6 +23,7 @@ export interface AccountStatePorts {
   readonly credentials: AccountCredentialPort
   readonly store: AccountStorePort
   readonly clearCatalog: () => Promise<void>
+  readonly onChange?: () => void
   readonly now: () => number
   readonly refresh: (input: {
     refreshToken: string
@@ -187,6 +188,7 @@ export class AccountState {
         } catch {
           return "storage-failed"
         }
+        this.ports.onChange?.()
         return "saved"
       }
       let previous: Grant | undefined
@@ -226,6 +228,7 @@ export class AccountState {
       try {
         await this.ports.store.setRevocationUnconfirmed(revocationUnconfirmed)
       } catch {}
+      this.ports.onChange?.()
       return "saved"
     })
   }
@@ -287,9 +290,11 @@ export class AccountState {
       }
       if (failure !== undefined) {
         this.storageFailure = true
+        this.ports.onChange?.()
         throw failure
       }
       this.storageFailure = false
+      this.ports.onChange?.()
     })
   }
 
@@ -345,9 +350,11 @@ export class AccountState {
     }
     if (failed) {
       this.storageFailure = true
+      this.ports.onChange?.()
       return "storage-failed"
     }
     this.storageFailure = false
+    this.ports.onChange?.()
     return "done"
   }
 

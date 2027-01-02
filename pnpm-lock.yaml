@@ -275,6 +275,34 @@ importers:
         specifier: 1.12.0
         version: 1.12.0(@modelcontextprotocol/sdk@1.32.2(zod@4.6.6))(@smithy/signature-v4@5.8.0)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.22.2)(zod@4.6.6)
 
+  packages/dsh-plugin-chatgpt-usage:
+    dependencies:
+      '@deepseek-ai/schemastery':
+        specifier: ~3.21.0
+        version: 3.21.0
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      zod:
+        specifier: 4.6.6
+        version: 4.6.6
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: ~4.3.0
+        version: 4.3.0(@deepseek-ai/cordis-plugin-include@1.3.0)(@deepseek-ai/cordis-plugin-loader@1.3.0)
+      '@deepseek-ai/dsh-client-ui-primitives':
+        specifier: 0.4.0-rc.2
+        version: 0.4.0-rc.2(@deepseek-ai/cordis@4.3.0)
+      '@deepseek-ai/dsh-home-paths':
+        specifier: 0.4.0-rc.2
+        version: 0.4.0-rc.2(@deepseek-ai/cordis@4.3.0)
+      '@deepseek-ai/dsh-subprocess':
+        specifier: 0.4.0-rc.2
+        version: 0.4.0-rc.2(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-error@0.4.0-rc.2(@deepseek-ai/cordis@4.3.0))(@deepseek-ai/dsh-http-proxy@0.4.0-rc.2(@deepseek-ai/cordis@4.3.0))
+      '@deepseek-ai/dsh-typert-protocol':
+        specifier: 0.4.0-rc.2
+        version: 0.4.0-rc.2(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-error@0.4.0-rc.2(@deepseek-ai/cordis@4.3.0))
+
   packages/dsh-plugin-claude-subscription:
     dependencies:
       '@deepseek-ai/schemastery':
@@ -709,6 +737,9 @@ importers:
       '@loutres/dsh-plugin-chatgpt-subscription':
         specifier: workspace:*
         version: link:../dsh-plugin-chatgpt-subscription
+      '@loutres/dsh-plugin-chatgpt-usage':
+        specifier: workspace:*
+        version: link:../dsh-plugin-chatgpt-usage
       '@loutres/dsh-plugin-claude-subscription':
         specifier: workspace:*
         version: link:../dsh-plugin-claude-subscription

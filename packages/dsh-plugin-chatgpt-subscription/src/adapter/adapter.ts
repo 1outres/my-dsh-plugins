@@ -15,6 +15,7 @@ export interface SubscriptionAdapterPorts {
   listModels(provider: string): Promise<LlmModelInfo[]>
   resolveModel(provider: string, model: string): LlmResolvedModelInfo
   credentialState(): Promise<CredentialState>
+  onAnswerEnded?: () => void
 }
 
 export class SubscriptionAdapter extends PiAiAdapter {
@@ -65,7 +66,8 @@ export class SubscriptionAdapter extends PiAiAdapter {
     const call = await prepared
     return {
       model: info,
-      stream: (options) => mapFailureChunks(call.stream(options), mapSubscriptionFailure),
+      stream: (options) =>
+        this.answerEnded(() => mapFailureChunks(call.stream(options), mapSubscriptionFailure)),
     }
   }
 
@@ -76,7 +78,23 @@ export class SubscriptionAdapter extends PiAiAdapter {
 
   private async *streamChecked(inner: AsyncIterable<StreamChunk>): AsyncGenerator<StreamChunk> {
     await this.assertCredential()
-    yield* mapFailureChunks(inner, mapSubscriptionFailure)
+    try {
+      yield* mapFailureChunks(inner, mapSubscriptionFailure)
+    } finally {
+      this.ports.onAnswerEnded?.()
+    }
+  }
+
+  private answerEnded(create: () => AsyncIterable<StreamChunk>): AsyncIterable<StreamChunk> {
+    const onAnswerEnded = this.ports.onAnswerEnded
+    if (onAnswerEnded === undefined) return create()
+    return (async function* () {
+      try {
+        yield* create()
+      } finally {
+        onAnswerEnded()
+      }
+    })()
   }
 
   private async assertCredential(): Promise<void> {

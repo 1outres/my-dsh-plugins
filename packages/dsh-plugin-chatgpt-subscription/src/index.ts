@@ -7,6 +7,7 @@ import {
   resolveImageAttachmentAccess,
 } from "@deepseek-ai/dsh-llm"
 import type {} from "@deepseek-ai/dsh-storage-domain"
+import { ChatGPTSubscriptionAccountService } from "./account/service"
 import { AccountState } from "./account/state"
 import { SubscriptionAdapter } from "./adapter/adapter"
 import { modelSummary, resolvedModelInfo } from "./adapter/model-info"
@@ -134,6 +135,9 @@ export async function apply(ctx: Context): Promise<void> {
       setRevocationUnconfirmed: (unconfirmed) => store.setRevocationUnconfirmed(unconfirmed),
     },
     clearCatalog: () => catalog.clear(),
+    onChange: () => {
+      void accountService.accountChanged()
+    },
     now,
     refresh: (input) =>
       tokenClient.refresh(
@@ -143,6 +147,17 @@ export async function apply(ctx: Context): Promise<void> {
     revoke: (input, options) => revocationClient.revoke(input, options),
   })
   const tokenManager = new TokenManager(account)
+  const accountService = new ChatGPTSubscriptionAccountService(ctx, {
+    email: async () => {
+      const grant = await account.grant()
+      if (grant.kind === "valid") return grant.grant.email
+      try {
+        return (await store.registration())?.email ?? null
+      } catch {
+        return null
+      }
+    },
+  })
   const flow = new SignInFlow({
     now,
     epoch: () => account.epoch(),
@@ -215,6 +230,7 @@ export async function apply(ctx: Context): Promise<void> {
         if (grant.kind === "invalid") return "invalid"
         return grant.kind === "unavailable" ? "unavailable" : "missing"
       },
+      onAnswerEnded: () => accountService.answerEnded(),
     },
     {
       profiles: () => profiles.profiles(),

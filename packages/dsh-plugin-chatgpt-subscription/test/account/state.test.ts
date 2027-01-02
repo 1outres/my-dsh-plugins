@@ -85,6 +85,7 @@ function setup(
     setExpired?: (expired: boolean) => Promise<void>
     revocationUnconfirmed?: boolean
     setRevocationUnconfirmed?: (unconfirmed: boolean) => Promise<void>
+    onChange?: () => void
   } = {},
 ) {
   const initial: Record<string, ReturnType<typeof grantRecord>> = {}
@@ -116,10 +117,12 @@ function setup(
   const clearCatalog = vi.fn(options.clearCatalog ?? (async () => {}))
   const refresh = vi.fn(options.refresh ?? (async () => tokens()))
   const revoke = vi.fn(options.revoke ?? (async () => "confirmed" as const))
+  const onChange = vi.fn(options.onChange ?? (() => {}))
   const state = new AccountState({
     credentials: credentials as never,
     store,
     clearCatalog,
+    onChange,
     now: () => options.now ?? NOW,
     refresh,
     revoke,
@@ -131,6 +134,7 @@ function setup(
     clearCatalog,
     refresh,
     revoke,
+    onChange,
     registration: () => registration,
     expired: () => expired,
     revocationUnconfirmed: () => revocationUnconfirmed,
@@ -1034,5 +1038,36 @@ describe("account state", () => {
       await harness.state.completeSignIn({ epoch, registration: REGISTRATION, grant: grant() }),
     ).toBe("saved")
     expect(harness.revocationUnconfirmed()).toBe(false)
+  })
+
+  it("announces a completed sign-in and a sign-out", async () => {
+    const harness = setup({ initial: grant() })
+    const epoch = harness.state.epoch()
+    await harness.state.completeSignIn({ epoch, registration: REGISTRATION, grant: grant() })
+    expect(harness.onChange).toHaveBeenCalledTimes(1)
+    await harness.state.signOut()
+    expect(harness.onChange).toHaveBeenCalledTimes(2)
+  })
+
+  it("announces the local cleanup after a failed terminal refresh", async () => {
+    const harness = setup({
+      initial: grant({ expiresAt: NOW + 1000 }),
+      refresh: async () => {
+        throw terminalError()
+      },
+    })
+    await expect(harness.state.accessToken()).resolves.toEqual({ kind: "terminal" })
+    expect(harness.onChange).toHaveBeenCalledTimes(1)
+  })
+
+  it("announces a sign-out that finishes locally with a storage failure", async () => {
+    const harness = setup({
+      initial: grant(),
+      beforeSaveRegistration: async () => {
+        throw new Error("disk")
+      },
+    })
+    await expect(harness.state.signOut()).rejects.toThrow("disk")
+    expect(harness.onChange).toHaveBeenCalledTimes(1)
   })
 })

@@ -1,0 +1,6 @@
+# Installs this plugin on its own (dsh plugin add @loutres/dsh-plugin-chatgpt-usage).
+# The @loutres/dsh-plugins bundle inserts the same "chatgpt-usage" row, so select
+# one bundle or the other, never both.
+- insert:
+    - id: chatgpt-usage
+      name: "@loutres/dsh-plugin-chatgpt-usage"

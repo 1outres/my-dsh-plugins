@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "ChatGPT 用量",
+    "description": "在侧边栏底部显示来自官方 Codex CLI 的 ChatGPT 套餐用量。需要 ChatGPT 订阅插件和 Codex CLI。"
+  }
+}

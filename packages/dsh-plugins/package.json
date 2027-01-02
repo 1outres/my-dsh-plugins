@@ -38,6 +38,7 @@
     "@loutres/dsh-plugin-advisor": "workspace:*",
     "@loutres/dsh-plugin-background": "workspace:*",
     "@loutres/dsh-plugin-chatgpt-subscription": "workspace:*",
+    "@loutres/dsh-plugin-chatgpt-usage": "workspace:*",
     "@loutres/dsh-plugin-claude-subscription": "workspace:*",
     "@loutres/dsh-plugin-claude-usage": "workspace:*",
     "@loutres/dsh-plugin-daily-workspace": "workspace:*",

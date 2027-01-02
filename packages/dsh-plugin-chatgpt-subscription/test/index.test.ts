@@ -56,8 +56,26 @@ const fastModeMock = vi.hoisted(() => {
   return { instances, ChatGPTSubscriptionFastModeService }
 })
 
+const accountServiceMock = vi.hoisted(() => {
+  const instances: { deps: Record<string, unknown> }[] = []
+  class ChatGPTSubscriptionAccountService {
+    readonly deps: Record<string, unknown>
+    readonly answerEnded = vi.fn()
+    readonly accountChanged = vi.fn(async () => {})
+    constructor(_ctx: unknown, deps: Record<string, unknown>) {
+      this.deps = deps
+      instances.push({ deps })
+    }
+  }
+  return { instances, ChatGPTSubscriptionAccountService }
+})
+
 vi.mock("../src/remote/service", () => ({
   ChatGPTSubscriptionService: serviceMock.ChatGPTSubscriptionService,
+}))
+
+vi.mock("../src/account/service", () => ({
+  ChatGPTSubscriptionAccountService: accountServiceMock.ChatGPTSubscriptionAccountService,
 }))
 
 vi.mock("../src/fast-mode/service", () => ({
@@ -213,6 +231,7 @@ const OLD_CATALOG = {
 afterEach(() => {
   vi.unstubAllGlobals()
   serviceMock.instances.length = 0
+  accountServiceMock.instances.length = 0
   fastModeMock.instances.length = 0
   loopbackMock.handles.length = 0
   loopbackMock.callbacks.length = 0
@@ -224,6 +243,18 @@ describe("plugin entry", () => {
   it("needs the llm, credentials and storage domain services", () => {
     expect(name).toBe(PROVIDER_ID)
     expect(inject).toEqual(["llm", "credentials", "storageDomain"])
+  })
+
+  it("provides the account email service", async () => {
+    const harness = setup({ record: grantRecord() })
+    await apply(harness.ctx as never)
+    expect(accountServiceMock.instances).toHaveLength(1)
+    const deps = accountServiceMock.instances[0]?.deps as {
+      email: () => Promise<string | null>
+    }
+    await expect(deps.email()).resolves.toBe("user@example.com")
+    harness.setRecord(undefined)
+    await expect(deps.email()).resolves.toBeNull()
   })
 
   it("registers the adapter and the configurable provider directory entry", async () => {

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "ChatGPT の使用量",
+    "description": "公式の Codex CLI から取得した ChatGPT プランの使用量をサイドバーの下部に表示します。ChatGPT サブスクリプションのプラグインと Codex CLI が必要です。"
+  }
+}
