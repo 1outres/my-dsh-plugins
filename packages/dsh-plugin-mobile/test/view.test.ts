@@ -168,6 +168,11 @@ describe("copy", () => {
 })
 
 describe("stylesheet", () => {
+  it("finds the drawer without :has(), which restyles the page once the drawer has been used", () => {
+    expect(MOBILE_CSS).not.toContain(":has(")
+    expect(MOBILE_CSS).toContain("div[data-sidebar-drawer] > [data-sidebar-mask] + div {")
+  })
+
   it("leaves the Harness drawer and its opener alone", () => {
     expect(MOBILE_CSS).not.toContain("dsh-mobile-menu")
     expect(MOBILE_CSS).not.toContain("dsh-mobile-scrim")
