@@ -86,6 +86,15 @@ function normalizeField(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/gu, " ")
 }
 
+export function sameModelName(left: string, right: string): boolean {
+  const normalize = (value: string) =>
+    value
+      .trim()
+      .toLowerCase()
+      .replace(/[-\s]+/gu, " ")
+  return normalize(left) === normalize(right)
+}
+
 /** How one term matches one field, or undefined when it does not occur. */
 function termTier(field: string, term: string): 1 | 2 | 3 | undefined {
   if (field.startsWith(term)) return 1

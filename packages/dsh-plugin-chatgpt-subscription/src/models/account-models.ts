@@ -42,6 +42,10 @@ const accountModelSchema = z.object({
     .nullable()
     .optional(),
   default_reasoning_level: z.string().nullable().optional(),
+  service_tiers: z
+    .array(z.object({ id: z.string().min(1) }))
+    .nullable()
+    .optional(),
 })
 
 export const modelsResponseSchema = z.object({ models: z.array(accountModelSchema) })
@@ -148,6 +152,7 @@ export function mapAccountModels(
       reasoning,
       ...(thinkingLevelMap === undefined ? {} : { thinkingLevelMap }),
       ...(defaultEffort === undefined ? {} : { defaultEffort }),
+      supportsFastMode: model.service_tiers?.some((tier) => tier.id === "priority") ?? false,
     })
   }
   return { models, hidden }

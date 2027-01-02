@@ -11,7 +11,18 @@ const IMAGE_OFFLOAD_COUNT_QUANTUM = 10
 const REQUEST_IMAGE_BUDGET_COUNT = 20
 const REQUEST_IMAGE_PIXEL_BUDGET = 2048 * 2048
 
-export function createProfile(models: readonly StoredModel[]): ResolvedPiAiProviderProfile {
+export function createProfile(
+  models: readonly StoredModel[],
+  fastMode?: (sessionId: string) => boolean,
+): ResolvedPiAiProviderProfile {
+  const fastModeAccess =
+    fastMode === undefined
+      ? undefined
+      : {
+          enabled: fastMode,
+          supports: (modelId: string) =>
+            models.some((model) => model.id === modelId && model.supportsFastMode === true),
+        }
   return {
     provider: PROVIDER_ID,
     displayName: DISPLAY_NAME,
@@ -22,7 +33,7 @@ export function createProfile(models: readonly StoredModel[]): ResolvedPiAiProvi
     requestImageBudgetCount: REQUEST_IMAGE_BUDGET_COUNT,
     requestImagePixelBudget: REQUEST_IMAGE_PIXEL_BUDGET,
     retryPolicy: resolveRetryPolicy(undefined, `${PROVIDER_ID} retry policy`),
-    piProvider: createPiProvider(createPiModels(models)),
+    piProvider: createPiProvider(createPiModels(models), undefined, fastModeAccess),
     modelErrors: new Map(),
     configuredMaxTokens: new Map(),
   }
@@ -30,6 +41,7 @@ export function createProfile(models: readonly StoredModel[]): ResolvedPiAiProvi
 
 export function createProfiles(
   models: readonly StoredModel[],
+  fastMode?: (sessionId: string) => boolean,
 ): ReadonlyMap<string, ResolvedPiAiProviderProfile> {
-  return new Map([[PROVIDER_ID, createProfile(models)]])
+  return new Map([[PROVIDER_ID, createProfile(models, fastMode)]])
 }

@@ -77,11 +77,29 @@ describe("account store", () => {
   it("defaults the session to not expired", async () => {
     const { table } = memoryTable()
     const store = createAccountStore(table)
-    expect(await store.session()).toEqual({ expired: false })
+    expect(await store.session()).toEqual({ expired: false, revocationUnconfirmed: false })
     await store.setExpired(true)
-    expect(await store.session()).toEqual({ expired: true })
+    expect(await store.session()).toEqual({ expired: true, revocationUnconfirmed: false })
     await store.setExpired(false)
-    expect(await store.session()).toEqual({ expired: false })
+    expect(await store.session()).toEqual({ expired: false, revocationUnconfirmed: false })
+  })
+
+  it("keeps the revocation notice and the expired flag independent", async () => {
+    const { table } = memoryTable()
+    const store = createAccountStore(table)
+    await store.setExpired(true)
+    await store.setRevocationUnconfirmed(true)
+    expect(await store.session()).toEqual({ expired: true, revocationUnconfirmed: true })
+    await store.setExpired(false)
+    expect(await store.session()).toEqual({ expired: false, revocationUnconfirmed: true })
+    await store.setRevocationUnconfirmed(false)
+    expect(await store.session()).toEqual({ expired: false, revocationUnconfirmed: false })
+  })
+
+  it("reads an older session record as having no revocation notice", async () => {
+    const { table } = memoryTable({ session: { expired: true } })
+    const store = createAccountStore(table)
+    expect(await store.session()).toEqual({ expired: true, revocationUnconfirmed: false })
   })
 
   it("rejects an invalid stored record", async () => {
@@ -102,6 +120,7 @@ describe("account store", () => {
     expect(schema.safeParse({ id: HOST_ID }).success).toBe(true)
     expect(schema.safeParse(REGISTRATION).success).toBe(true)
     expect(schema.safeParse({ expired: true }).success).toBe(true)
+    expect(schema.safeParse({ expired: true, revocationUnconfirmed: true }).success).toBe(true)
     expect(schema.safeParse({ id: 3 }).success).toBe(false)
   })
 })

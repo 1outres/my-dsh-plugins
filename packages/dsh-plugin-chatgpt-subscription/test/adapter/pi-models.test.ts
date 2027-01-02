@@ -20,6 +20,7 @@ const STORED: StoredModel = {
     max: "max",
   },
   defaultEffort: "medium",
+  supportsFastMode: true,
 }
 
 function fakeApi() {
@@ -113,6 +114,67 @@ describe("pi models", () => {
     const provider = createPiProvider(models, api)
     const resolve = provider.auth.apiKey?.resolve as unknown as () => Promise<unknown>
     await expect(resolve()).resolves.toEqual({ auth: {}, source: "ChatGPT" })
+  })
+
+  it("adds the priority tier on both stream paths only when the session and model allow it", async () => {
+    for (const path of ["stream", "streamSimple"] as const) {
+      const { api, stream, streamSimple } = fakeApi()
+      const models = createPiModels([STORED])
+      const model = models[0]
+      if (model === undefined) throw new Error("missing model")
+      const provider = createPiProvider(models, api, {
+        enabled: (sessionId) => sessionId === "s1",
+        supports: (modelId) => modelId === STORED.id,
+      })
+      await provider[path](model, {} as never, { sessionId: "s1" } as never)
+      const captured = path === "stream" ? stream : streamSimple
+      const options = captured.mock.calls[0]?.[2] as Record<string, unknown> | undefined
+      expect(typeof options?.onPayload).toBe("function")
+      const onPayload = options?.onPayload as (payload: unknown, model: unknown) => unknown
+      await expect(onPayload({ model: "x" }, model)).resolves.toEqual({
+        model: "x",
+        service_tier: "priority",
+      })
+
+      await provider[path](model, {} as never, { sessionId: "s2" } as never)
+      const offOptions = captured.mock.calls[1]?.[2] as Record<string, unknown> | undefined
+      expect(offOptions?.onPayload).toBeUndefined()
+
+      await provider[path](
+        model,
+        {} as never,
+        {
+          sessionId: "s1",
+          onPayload: async (payload: unknown) => ({ ...(payload as object), existing: true }),
+        } as never,
+      )
+      const chainedOptions = captured.mock.calls[2]?.[2] as Record<string, unknown> | undefined
+      const chained = chainedOptions?.onPayload as (payload: unknown, model: unknown) => unknown
+      await expect(chained({ model: "x" }, model)).resolves.toEqual({
+        model: "x",
+        existing: true,
+        service_tier: "priority",
+      })
+    }
+  })
+
+  it("never adds the priority tier without a session id or model support", async () => {
+    const { api, stream } = fakeApi()
+    const models = createPiModels([STORED])
+    const model = models[0]
+    if (model === undefined) throw new Error("missing model")
+    const provider = createPiProvider(models, api, {
+      enabled: () => true,
+      supports: () => false,
+    })
+    await provider.stream(model, {} as never, { sessionId: "s1" } as never)
+    expect(
+      (stream.mock.calls[0]?.[2] as Record<string, unknown> | undefined)?.onPayload,
+    ).toBeUndefined()
+    await provider.stream(model, {} as never, {} as never)
+    expect(
+      (stream.mock.calls[1]?.[2] as Record<string, unknown> | undefined)?.onPayload,
+    ).toBeUndefined()
   })
 
   it("removes only temperature from an options object", () => {

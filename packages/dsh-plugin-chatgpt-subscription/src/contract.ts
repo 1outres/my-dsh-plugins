@@ -5,6 +5,7 @@ export const PACKAGE_NAME = "@loutres/dsh-plugin-chatgpt-subscription"
 
 export const AUTHORIZE_URL = "https://auth.openai.com/api/accounts/authorize"
 export const TOKEN_URL = "https://auth.openai.com/api/accounts/oauth/token"
+export const REVOCATION_URL = "https://auth.openai.com/api/accounts/oauth/revoke"
 export const JWKS_URL = "https://auth.openai.com/.well-known/jwks.json"
 export const ISSUER = "https://auth.openai.com"
 export const RESOURCE = "https://api.openai.com/v1"
@@ -17,6 +18,7 @@ export const REDIRECT_URI = `http://${REDIRECT_HOST}:${REDIRECT_PORT}${REDIRECT_
 export const DYNAMIC_CLIENT_ID = "dynamic_agent_client"
 export const AGENT_NAME_HINT = "dsh-plugin-chatgpt-subscription"
 export const MODELS_URL = "https://api.openai.com/v1/models"
+export const CHATGPT_SETTINGS_URL = "https://chatgpt.com/settings"
 
 export const ATTEMPT_TTL_MS = 30 * 60 * 1000
 export const REFRESH_MARGIN_MS = 180 * 1000
@@ -53,6 +55,10 @@ export const MODELS_ERROR_CODES = ["models-refresh-failed"] as const
 
 export type ModelsErrorCode = (typeof MODELS_ERROR_CODES)[number]
 
+export const SUBSCRIPTION_NOTICES = ["revocation-unconfirmed"] as const
+
+export type SubscriptionNotice = (typeof SUBSCRIPTION_NOTICES)[number]
+
 export type SignInAccount = "saved" | "new"
 
 export type SubscriptionState = "signed-out" | "signing-in" | "signed-in" | "sign-in-expired"
@@ -86,6 +92,7 @@ export interface SubscriptionStatus {
   readonly hiddenModels: readonly HiddenModel[]
   readonly modelsError: ModelsErrorCode | null
   readonly lastError: SignInErrorCode | null
+  readonly notice: SubscriptionNotice | null
 }
 
 export interface ChatGPTSubscriptionRemoteApi {

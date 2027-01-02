@@ -1,13 +1,10 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 import { FastModeRow, type FastModeRowProps } from "../src/client/FastModeRow"
 import {
-  createFastModeStore,
-  FAST_MODE_PROVIDER,
   type FastModeRemote,
   type FastModeStatus,
-  fastModeModel,
   isFastModeRemote,
   loadFastModeStatus,
   settleFastModeToggle,
@@ -22,42 +19,6 @@ function remote(): FastModeRemote {
   }
 }
 
-describe("fast mode store", () => {
-  it("holds the remote only while it is mounted", () => {
-    const store = createFastModeStore()
-    const listener = vi.fn()
-    store.subscribe(listener)
-    expect(store.getSnapshot()).toBeNull()
-
-    const face = remote()
-    const disconnect = store.connect(face)
-    expect(store.getSnapshot()).toBe(face)
-
-    disconnect()
-    expect(store.getSnapshot()).toBeNull()
-    expect(listener).toHaveBeenCalledTimes(2)
-  })
-
-  it("keeps a newer connection when an older one disconnects", () => {
-    const store = createFastModeStore()
-    const first = remote()
-    const second = remote()
-    const disconnectFirst = store.connect(first)
-    store.connect(second)
-    disconnectFirst()
-    expect(store.getSnapshot()).toBe(second)
-  })
-
-  it("stops listening after unsubscribe", () => {
-    const store = createFastModeStore()
-    const listener = vi.fn()
-    const unsubscribe = store.subscribe(listener)
-    unsubscribe()
-    store.connect(remote())()
-    expect(listener).not.toHaveBeenCalled()
-  })
-})
-
 describe("isFastModeRemote", () => {
   it("accepts the mounted face and rejects anything else", () => {
     expect(isFastModeRemote(remote())).toBe(true)
@@ -65,20 +26,6 @@ describe("isFastModeRemote", () => {
     expect(isFastModeRemote(null)).toBe(false)
     expect(isFastModeRemote({})).toBe(false)
     expect(isFastModeRemote({ status: async () => ({ ok: true, value: enabled }) })).toBe(false)
-  })
-})
-
-describe("fastModeModel", () => {
-  it("names the model only for the Fast mode provider", () => {
-    expect(fastModeModel({ provider: FAST_MODE_PROVIDER, model: "claude-opus-5-5" })).toBe(
-      "claude-opus-5-5",
-    )
-    expect(fastModeModel({ provider: "orcarouter", model: "anthropic/claude-opus-5-5" })).toBeNull()
-    expect(fastModeModel(null)).toBeNull()
-  })
-
-  it("agrees with the claude-subscription provider id", () => {
-    expect(FAST_MODE_PROVIDER).toBe("claude-subscription")
   })
 })
 
@@ -154,10 +101,25 @@ describe("fast mode row", () => {
     expect(on).toContain("fast.description")
   })
 
-  it("is disabled while locked or while a change is saved", () => {
-    expect(renderRow()).not.toMatch(/role="switch"[^>]*disabled=""/u)
-    expect(renderRow({ locked: true })).toMatch(/role="switch"[^>]*disabled=""/u)
-    expect(renderRow({ pending: true })).toMatch(/role="switch"[^>]*disabled=""/u)
+  it("shows the warning and links it to the switch", () => {
+    const html = renderRow()
+    expect(html).toContain('title="fast.description fast.saved"')
+    const description =
+      /<span id="([^"]+)"[^>]*class="dsh-mp-switch-row-description"[^>]*>fast\.description<\/span>/u.exec(
+        html,
+      )
+    expect(description?.[1]).toBeDefined()
+    const button = /<button[^>]*aria-describedby="([^"]+)"[^>]*>/u.exec(html)
+    expect(button?.[1]).toBe(description?.[1])
+  })
+
+  it("marks the switch aria-disabled without disabling it while locked or saving", () => {
+    expect(renderRow()).not.toMatch(/role="switch"[^>]*aria-disabled="true"/u)
+    for (const props of [{ locked: true }, { pending: true }]) {
+      const html = renderRow(props)
+      expect(html).toMatch(/role="switch"[^>]*aria-disabled="true"/u)
+      expect(html).not.toContain('disabled=""')
+    }
   })
 
   it("shows a spinner while a change is saved", () => {

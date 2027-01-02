@@ -27,6 +27,7 @@ export const storedModelSchema = z.strictObject({
   reasoning: z.boolean(),
   thinkingLevelMap: thinkingLevelMapSchema.optional(),
   defaultEffort: knownEffortSchema.optional(),
+  supportsFastMode: z.boolean().optional(),
 })
 
 export type StoredModel = z.infer<typeof storedModelSchema>

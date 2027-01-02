@@ -96,6 +96,12 @@ Turn it on or off for the current session from the model picker. The setting is
 offered only for a model the CLI says has a fast mode. The choice belongs to the
 session and is kept in DSH storage, so restarting DSH keeps it.
 
+The provider's client half registers its Fast mode remote, with the
+`claude-subscription` provider id, in the model picker's provider-neutral
+`modelPickerFastModeRegistry` client service. The provider works without the
+model picker; the switch has no consumer when the picker is absent. The
+behavior for Claude users is the same as before.
+
 When dsh-bots is installed, its `bot` service can also turn fast mode on or off
 for the sessions a bot manages. It reads and writes the same saved state as the
 model picker. dsh-bots is optional, so the provider works without it. An older

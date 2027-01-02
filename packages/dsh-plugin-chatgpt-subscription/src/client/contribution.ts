@@ -1,4 +1,5 @@
 import { PACKAGE_NAME, SERVICE_NAME } from "../contract"
+import { FAST_MODE_SERVICE } from "../fast-mode/contract"
 
 const codec = {
   mode: "strict" as const,
@@ -10,11 +11,16 @@ function parameter(name: string) {
   return { name, wire: name, source: "json" as const, codec }
 }
 
-function descriptor(name: string, parameters: readonly string[]) {
+function descriptor(
+  service: string,
+  name: string,
+  parameters: readonly string[],
+  id = `${PACKAGE_NAME}#${name}`,
+) {
   return {
-    id: `${PACKAGE_NAME}#${name}`,
-    service: SERVICE_NAME,
-    namespace: SERVICE_NAME,
+    id,
+    service,
+    namespace: service,
     method: name,
     invocation: { kind: "direct" as const },
     parameters: parameters.map(parameter),
@@ -25,11 +31,23 @@ function descriptor(name: string, parameters: readonly string[]) {
 export const CONTRIBUTION = {
   package: PACKAGE_NAME,
   descriptors: [
-    descriptor("status", []),
-    descriptor("startSignIn", ["account"]),
-    descriptor("completeSignIn", ["callbackUrl"]),
-    descriptor("cancelSignIn", []),
-    descriptor("signOut", []),
-    descriptor("refreshModels", []),
+    descriptor(SERVICE_NAME, "status", []),
+    descriptor(SERVICE_NAME, "startSignIn", ["account"]),
+    descriptor(SERVICE_NAME, "completeSignIn", ["callbackUrl"]),
+    descriptor(SERVICE_NAME, "cancelSignIn", []),
+    descriptor(SERVICE_NAME, "signOut", []),
+    descriptor(SERVICE_NAME, "refreshModels", []),
+    descriptor(
+      FAST_MODE_SERVICE,
+      "status",
+      ["sessionId", "model"],
+      `${PACKAGE_NAME}#${FAST_MODE_SERVICE}/status`,
+    ),
+    descriptor(
+      FAST_MODE_SERVICE,
+      "setEnabled",
+      ["sessionId", "enabled"],
+      `${PACKAGE_NAME}#${FAST_MODE_SERVICE}/setEnabled`,
+    ),
   ],
 }

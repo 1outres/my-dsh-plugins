@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
+import { FAST_MODE_REGISTRY_SERVICE } from "../../src/client/fast-mode-registry"
 import { apply, CONTRIBUTION, inject } from "../../src/client/index"
 
 interface Descriptor {
@@ -15,8 +16,65 @@ function descriptors(): readonly Descriptor[] {
   return CONTRIBUTION.descriptors as unknown as readonly Descriptor[]
 }
 
-function client(mount: (contribution: unknown) => Promise<() => Promise<void>>) {
-  return { remote: { $mount: vi.fn(mount) } }
+function client(
+  mount: (contribution: unknown) => Promise<() => Promise<void>>,
+  initial: Record<string, unknown> = {},
+) {
+  const services = new Map(Object.entries(initial))
+  const pending: {
+    deps: string[]
+    callback: (scope: {
+      get(name: string): unknown
+      effect(effect: () => (() => void) | undefined): void
+    }) => void
+    started: boolean
+  }[] = []
+  const scopeEffects: (() => void)[] = []
+  const start = () => {
+    for (const entry of pending) {
+      if (entry.started) continue
+      if (!entry.deps.every((dep) => services.has(dep))) continue
+      entry.started = true
+      const scope = {
+        get: (name: string) => services.get(name),
+        effect: (run: () => (() => void) | undefined) => {
+          const dispose = run()
+          if (typeof dispose === "function") scopeEffects.push(dispose)
+        },
+      }
+      entry.callback(scope)
+    }
+  }
+  const ctx = {
+    remote: { $mount: vi.fn(mount) },
+    get: (name: string) => services.get(name),
+    effect: (run: () => (() => void) | undefined) => {
+      run()
+    },
+    inject: (
+      deps: string[],
+      callback: (scope: {
+        get(name: string): unknown
+        effect(effect: () => (() => void) | undefined): void
+      }) => void,
+    ) => {
+      pending.push({ deps, callback, started: false })
+      start()
+    },
+  }
+  return {
+    ctx,
+    services,
+    pending,
+    scopeEffects,
+    provide(name: string, value: unknown) {
+      services.set(name, value)
+      start()
+    },
+    disposeScopes() {
+      for (const dispose of scopeEffects.splice(0).reverse()) dispose()
+    },
+  }
 }
 
 describe("the fast mode client half", () => {
@@ -28,7 +86,7 @@ describe("the fast mode client half", () => {
     const mount = vi.fn<(contribution: unknown) => Promise<() => Promise<void>>>(
       async () => async () => {},
     )
-    await apply(client(mount))
+    await apply(client(mount).ctx)
     expect(mount).toHaveBeenCalledTimes(1)
     expect(mount.mock.calls[0]?.[0]).toBe(CONTRIBUTION)
     expect(CONTRIBUTION.package).toBe("@loutres/dsh-plugin-claude-subscription")
@@ -84,12 +142,59 @@ describe("the fast mode client half", () => {
   it("waits for the mount and finishes without a teardown of its own", async () => {
     const dispose = vi.fn(async () => {})
     const tests = client(async () => dispose)
-    await expect(apply(tests)).resolves.toBeUndefined()
+    await expect(apply(tests.ctx)).resolves.toBeUndefined()
     expect(dispose).not.toHaveBeenCalled()
   })
 
   it("passes a mount failure on", async () => {
     const failure = new Error("the Host half is missing")
-    await expect(apply(client(async () => Promise.reject(failure)))).rejects.toBe(failure)
+    await expect(apply(client(async () => Promise.reject(failure)).ctx)).rejects.toBe(failure)
+  })
+
+  it("registers its fast mode remote with the model-picker registry", async () => {
+    const face = {
+      status: vi.fn(async () => ({ ok: true, value: { supported: true, enabled: false } })),
+      setEnabled: vi.fn(async (_sessionId: string, enabled: boolean) => ({
+        ok: true,
+        value: enabled,
+      })),
+    }
+    const unregister = vi.fn()
+    const registry = { register: vi.fn(() => unregister) }
+    const harness = client(async () => async () => {}, {
+      "remote:claudeSubscriptionFastMode": face,
+      [FAST_MODE_REGISTRY_SERVICE]: registry,
+    })
+    await apply(harness.ctx)
+    expect(registry.register).toHaveBeenCalledWith({
+      provider: "claude-subscription",
+      remote: face,
+    })
+    harness.disposeScopes()
+    expect(unregister).toHaveBeenCalled()
+  })
+
+  it("waits for the model-picker registry and works without it", async () => {
+    const face = {
+      status: vi.fn(async () => ({ ok: true, value: { supported: true, enabled: false } })),
+      setEnabled: vi.fn(async (_sessionId: string, enabled: boolean) => ({
+        ok: true,
+        value: enabled,
+      })),
+    }
+    const unregister = vi.fn()
+    const registry = { register: vi.fn(() => unregister) }
+    const harness = client(async () => async () => {}, {
+      "remote:claudeSubscriptionFastMode": face,
+    })
+    await apply(harness.ctx)
+    expect(registry.register).not.toHaveBeenCalled()
+    harness.provide(FAST_MODE_REGISTRY_SERVICE, registry)
+    expect(registry.register).toHaveBeenCalledWith({
+      provider: "claude-subscription",
+      remote: face,
+    })
+    harness.disposeScopes()
+    expect(unregister).toHaveBeenCalled()
   })
 })

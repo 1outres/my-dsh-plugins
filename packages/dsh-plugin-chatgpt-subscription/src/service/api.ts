@@ -66,7 +66,7 @@ export async function subscriptionStatus(
   }
   if (grant.kind === "unavailable") storageFailed = true
   if (deps.account.storageFailed()) storageFailed = true
-  let session = { expired: false }
+  let session = { expired: false, revocationUnconfirmed: false }
   try {
     session = await deps.store.session()
   } catch {
@@ -99,6 +99,7 @@ export async function subscriptionStatus(
     lastError: storageFailed
       ? "storage-failed"
       : (deps.flow.error() ?? (invalid ? "stored-sign-in-invalid" : null)),
+    notice: session.revocationUnconfirmed ? "revocation-unconfirmed" : null,
   }
 }
 

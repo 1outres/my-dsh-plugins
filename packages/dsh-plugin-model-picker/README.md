@@ -47,10 +47,11 @@ it.
   first, inside the menu, because the shared task tools and the team
   instructions leave every later request. The question takes the focus on
   Cancel, and `Tab` moves to Disable.
-- **Fast mode**: the switch under the Effort row, shown only for a
-  `claude-subscription` model whose handshake reports Fast mode support. It
-  shows the value saved for this Session, and a press saves the opposite
-  value for this Session only. See [Fast mode](#fast-mode).
+- **Fast mode**: the switch under the Effort row, shown for the selected
+  model's provider when that provider registers a Fast mode remote and its
+  handshake reports support. It shows the value saved for this Session, and a
+  press saves the opposite value for this Session only. See
+  [Fast mode](#fast-mode).
 
 Each row shows a check for the current model, the model name, and the model
 id when it differs from the name.
@@ -98,19 +99,26 @@ stays saved, and comes back when the provider does.
 
 ## Fast mode
 
-The picker can turn Fast mode on and off for the `claude-subscription`
-models of a Session. The switch appears under the Effort row only when all of
-these hold:
+The picker owns one provider-neutral client service,
+`modelPickerFastModeRegistry`. A provider plugin registers its provider id and
+its Fast mode remote with that service. The switch appears under the Effort
+row when all of these hold:
 
-- `@loutres/dsh-plugin-claude-subscription` is loaded and mounts its
-  `claudeSubscriptionFastMode` remote face.
-- The current model belongs to the `claude-subscription` provider.
-- The plugin's handshake reports that the model supports Fast mode.
+- A provider plugin has registered a Fast mode remote for the current model's
+  provider.
+- That remote reports that the current model supports Fast mode.
 
-The value is saved per Session in the claude-subscription plugin's host
-storage, not in this plugin, so it stays after DSH restarts. Without that
-plugin, with another provider, or with a model that has no Fast mode, the row
-is not shown and the menu looks as before.
+The value is saved per Session in the provider plugin's host storage, not in
+this plugin, so it stays after DSH restarts. The switch is shown for
+`claude-subscription` and `chatgpt-subscription` models whose provider
+registers and reports support. Registrations are removed when the provider
+plugin stops, and the registry works in either load order. Without any
+registration, or with a model that has no Fast mode, the row is not shown and
+the menu looks as before.
+
+The picker reads the status when the menu opens and again when the model list
+changes, so a background catalog refresh can reveal the switch without
+reopening the page.
 
 ## How it works
 
@@ -130,10 +138,11 @@ is not shown and the menu looks as before.
    draws the switch itself. It reads the Session's `agentTeam` and
    `modelSelection` projections and saves through `remote.agentTeams`, like
    `@deepseek-ai/dsh-client-ui-agent-team`.
-5. Fast mode comes from `@loutres/dsh-plugin-claude-subscription`, which
-   mounts the `claudeSubscriptionFastMode` remote face. The browser half asks
-   for that face below the seat registration and connects the switch only
-   while the face is up, so a profile without the plugin keeps the picker.
+5. Fast mode comes from provider plugins that register their provider id and
+   remote in the picker's `modelPickerFastModeRegistry` client service. The
+   picker resolves the remote from the selected model's provider, so it has
+   no provider-specific knowledge. A profile without any provider plugin
+   keeps the picker.
 6. The host half only declares the `favorites` schema and turns off the
    generated Settings page.
 
@@ -153,7 +162,8 @@ only theme tokens with the host.
 - `ctx.modelDirectories` is not a catalogued Harness service. If a Harness
   update removes it, the plugin stays inactive and the shipped selector is
   shown.
-- Fast mode needs `@loutres/dsh-plugin-claude-subscription`. Without it, or
-  for any other provider, the switch is not shown.
+- Fast mode needs a provider plugin that registers its remote with the
+  picker's registry. Without one, or for a provider that does not register,
+  the switch is not shown.
 - The list is not virtualized; a few hundred models render without delay.
-- English only.
+- English, Japanese and Chinese.

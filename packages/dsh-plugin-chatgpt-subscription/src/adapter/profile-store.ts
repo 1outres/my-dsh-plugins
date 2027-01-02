@@ -16,8 +16,9 @@ export class ProfileStore {
   constructor(
     snapshot: CatalogSnapshot | undefined,
     private readonly onChange: () => void,
+    private readonly fastMode?: (sessionId: string) => boolean,
   ) {
-    this.current = createProfiles(snapshot?.models ?? [])
+    this.current = createProfiles(snapshot?.models ?? [], fastMode)
     this.signature = signatureOf(snapshot)
   }
 
@@ -29,7 +30,7 @@ export class ProfileStore {
     const signature = signatureOf(snapshot)
     if (signature === this.signature) return
     this.signature = signature
-    this.current = createProfiles(snapshot?.models ?? [])
+    this.current = createProfiles(snapshot?.models ?? [], this.fastMode)
     this.onChange()
   }
 }

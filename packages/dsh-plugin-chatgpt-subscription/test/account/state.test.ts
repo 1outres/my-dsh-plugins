@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest"
 import { AccountState, type AccountStatePorts } from "../../src/account/state"
 import type { Grant, Registration, TokenSet } from "../../src/contract"
 import { ACCOUNT_KEY } from "../../src/credentials/grant"
+import type { RevocationInput, RevocationResult } from "../../src/oauth/revocation"
 import { TokenRequestError } from "../../src/oauth/token"
 import { createQueuedCredentialStore, grantRecord } from "../support/credential-store"
 
@@ -73,11 +74,17 @@ function setup(
     expired?: boolean
     now?: number
     refresh?: AccountStatePorts["refresh"]
+    revoke?: (
+      input: RevocationInput,
+      options: { stillStored: () => Promise<boolean> },
+    ) => Promise<RevocationResult>
     clearCatalog?: () => Promise<void>
     beforeSaveRegistration?: (registration: Registration) => Promise<void>
     saveRegistration?: (registration: Registration) => Promise<void>
     beforeSetExpired?: (expired: boolean) => Promise<void>
     setExpired?: (expired: boolean) => Promise<void>
+    revocationUnconfirmed?: boolean
+    setRevocationUnconfirmed?: (unconfirmed: boolean) => Promise<void>
   } = {},
 ) {
   const initial: Record<string, ReturnType<typeof grantRecord>> = {}
@@ -86,6 +93,7 @@ function setup(
   const credentials = createQueuedCredentialStore(initial)
   let registration = options.registration
   let expired = options.expired ?? false
+  let revocationUnconfirmed = options.revocationUnconfirmed ?? false
   const store = {
     registration: vi.fn(async () => registration),
     saveRegistration: vi.fn(async (next: Registration) => {
@@ -98,15 +106,23 @@ function setup(
       if (options.setExpired !== undefined) return options.setExpired(value)
       expired = value
     }),
+    setRevocationUnconfirmed: vi.fn(async (value: boolean) => {
+      if (options.setRevocationUnconfirmed !== undefined) {
+        return options.setRevocationUnconfirmed(value)
+      }
+      revocationUnconfirmed = value
+    }),
   }
   const clearCatalog = vi.fn(options.clearCatalog ?? (async () => {}))
   const refresh = vi.fn(options.refresh ?? (async () => tokens()))
+  const revoke = vi.fn(options.revoke ?? (async () => "confirmed" as const))
   const state = new AccountState({
     credentials: credentials as never,
     store,
     clearCatalog,
     now: () => options.now ?? NOW,
     refresh,
+    revoke,
   })
   return {
     state,
@@ -114,8 +130,10 @@ function setup(
     store,
     clearCatalog,
     refresh,
+    revoke,
     registration: () => registration,
     expired: () => expired,
+    revocationUnconfirmed: () => revocationUnconfirmed,
   }
 }
 
@@ -221,7 +239,7 @@ describe("account state", () => {
     expect(harness.expired()).toBe(true)
   })
 
-  it("keeps the grant and reports storage-failed when terminal cleanup cannot write the registration", async () => {
+  it("removes the grant and reports storage-failed when terminal cleanup cannot write the registration", async () => {
     let fail = true
     const oldRegistration = {
       clientId: "oaiapp_old",
@@ -239,18 +257,14 @@ describe("account state", () => {
       },
     })
     expect(await harness.state.accessToken()).toEqual({ kind: "storage-failed" })
-    expect(harness.credentials.records.get(ACCOUNT_KEY)).toEqual(
-      grantRecord(grant({ expiresAt: NOW + 1000 })),
-    )
+    expect(harness.credentials.records.has(ACCOUNT_KEY)).toBe(false)
     expect(harness.registration()).toEqual(oldRegistration)
-    expect(harness.expired()).toBe(false)
+    expect(harness.expired()).toBe(true)
     expect(harness.state.storageFailed()).toBe(true)
     fail = false
-    expect(await harness.state.accessToken()).toEqual({ kind: "terminal" })
+    expect(await harness.state.accessToken()).toEqual({ kind: "missing" })
     expect(harness.credentials.records.has(ACCOUNT_KEY)).toBe(false)
-    expect(harness.registration()).toEqual(REGISTRATION)
-    expect(harness.expired()).toBe(true)
-    expect(harness.state.storageFailed()).toBe(false)
+    expect(harness.state.storageFailed()).toBe(true)
   })
 
   it("keeps a newer grant when the failed refresh token is no longer stored", async () => {
@@ -739,16 +753,22 @@ describe("account state", () => {
       email: "a@example.com",
     })
     await expect(harness.state.signOut()).rejects.toThrow("disk")
-    expect(harness.credentials.records.get(ACCOUNT_KEY)).toEqual(grantRecord(newGrant))
+    expect(harness.credentials.records.has(ACCOUNT_KEY)).toBe(false)
+    expect(harness.registration()).toEqual({
+      clientId: "oaiapp_A",
+      subject: "subject-A",
+      email: "a@example.com",
+    })
     expect(harness.state.storageFailed()).toBe(true)
     fail = false
     await harness.state.signOut()
     expect(harness.credentials.records.has(ACCOUNT_KEY)).toBe(false)
     expect(harness.registration()).toEqual({
-      clientId: "oaiapp_B",
-      subject: "subject-B",
-      email: "b@example.com",
+      clientId: "oaiapp_A",
+      subject: "subject-A",
+      email: "a@example.com",
     })
+    expect(harness.state.storageFailed()).toBe(false)
     expect(harness.state.storageFailed()).toBe(false)
   })
 
@@ -794,37 +814,225 @@ describe("account state", () => {
     expect(harness.credentials.records.has(ACCOUNT_KEY)).toBe(false)
   })
 
-  it("aborts an in-flight refresh and does not wait for it on sign-out", async () => {
+  it("waits for an in-flight refresh and revokes the newest refresh token on sign-out", async () => {
     let entered!: () => void
     const enteredPromise = new Promise<void>((resolve) => {
       entered = resolve
     })
     let refreshSignal: AbortSignal | undefined
+    const refreshGate = deferred<TokenSet>()
     const harness = setup({
       initial: grant({ expiresAt: NOW + 1000 }),
       refresh: async (input) => {
         refreshSignal = input.signal
         entered()
-        await new Promise<void>((_resolve, reject) => {
-          if (input.signal.aborted) {
-            reject(new TokenRequestError("ChatGPT token request failed", { network: true }))
-            return
-          }
-          input.signal.addEventListener(
-            "abort",
-            () => reject(new TokenRequestError("ChatGPT token request failed", { network: true })),
-            { once: true },
-          )
-        })
-        return tokens()
+        return refreshGate.promise
       },
     })
     const pending = harness.state.accessToken()
     await enteredPromise
-    await harness.state.signOut()
-    expect(refreshSignal?.aborted).toBe(true)
+    let signedOut = false
+    const signingOut = harness.state.signOut().then(() => {
+      signedOut = true
+    })
+    await Promise.resolve()
+    expect(signedOut).toBe(false)
+    expect(harness.revoke).not.toHaveBeenCalled()
+    refreshGate.resolve(tokens({ refreshToken: "rotated-refresh" }))
+    expect(await pending).toEqual({ kind: "missing" })
+    await signingOut
+    expect(refreshSignal?.aborted).toBe(false)
+    expect(harness.revoke).toHaveBeenCalledWith(
+      { refreshToken: "rotated-refresh", clientId: "oaiapp_1" },
+      expect.objectContaining({ stillStored: expect.any(Function) }),
+    )
     expect(harness.credentials.records.has(ACCOUNT_KEY)).toBe(false)
     expect(harness.expired()).toBe(false)
-    expect(await pending).toEqual({ kind: "missing" })
+  })
+
+  it("signs out locally and sets the revocation notice when revocation is unconfirmed", async () => {
+    const harness = setup({
+      initial: grant(),
+      revoke: async () => "unconfirmed",
+    })
+    await harness.state.signOut()
+    expect(harness.credentials.records.has(ACCOUNT_KEY)).toBe(false)
+    expect(harness.revocationUnconfirmed()).toBe(true)
+    expect(harness.expired()).toBe(false)
+  })
+
+  it("signs out locally and sets the notice when revocation throws", async () => {
+    const harness = setup({
+      initial: grant(),
+      revoke: async () => {
+        throw new Error("offline")
+      },
+    })
+    await harness.state.signOut()
+    expect(harness.credentials.records.has(ACCOUNT_KEY)).toBe(false)
+    expect(harness.revocationUnconfirmed()).toBe(true)
+  })
+
+  it("keeps an older revocation notice when sign-out revocation is confirmed", async () => {
+    const harness = setup({ initial: grant(), revocationUnconfirmed: true })
+    await harness.state.signOut()
+    expect(harness.revocationUnconfirmed()).toBe(true)
+  })
+
+  it("revokes and removes the grant when sign-out cannot write the registration", async () => {
+    const harness = setup({
+      initial: grant(),
+      beforeSaveRegistration: async () => {
+        throw new Error("disk")
+      },
+    })
+    await expect(harness.state.signOut()).rejects.toThrow("disk")
+    expect(harness.revoke).toHaveBeenCalled()
+    expect(harness.credentials.records.has(ACCOUNT_KEY)).toBe(false)
+    expect(harness.expired()).toBe(false)
+    expect(harness.clearCatalog).toHaveBeenCalled()
+    expect(harness.state.storageFailed()).toBe(true)
+  })
+
+  it("removes the local tokens and reports a storage failure when the notice cannot be saved", async () => {
+    const harness = setup({
+      initial: grant(),
+      revoke: async () => "unconfirmed",
+      setRevocationUnconfirmed: async () => {
+        throw new Error("disk")
+      },
+    })
+    await expect(harness.state.signOut()).rejects.toThrow("disk")
+    expect(harness.credentials.records.has(ACCOUNT_KEY)).toBe(false)
+    expect(harness.state.storageFailed()).toBe(true)
+  })
+
+  it("revokes the old grant when a sign-in replaces it with another account", async () => {
+    const oldGrant = grant({
+      refreshToken: "old-refresh",
+      clientId: "oaiapp_A",
+      subject: "subject-A",
+      email: "a@example.com",
+    })
+    const harness = setup({ initial: oldGrant })
+    const epoch = harness.state.epoch()
+    const newGrant = grant({
+      accessToken: "b-access",
+      refreshToken: "new-refresh",
+      clientId: "oaiapp_B",
+      subject: "subject-B",
+      email: "b@example.com",
+    })
+    expect(
+      await harness.state.completeSignIn({
+        epoch,
+        registration: { clientId: "oaiapp_B", subject: "subject-B", email: "b@example.com" },
+        grant: newGrant,
+      }),
+    ).toBe("saved")
+    expect(harness.revoke).toHaveBeenCalledWith(
+      { refreshToken: "old-refresh", clientId: "oaiapp_A" },
+      expect.objectContaining({ stillStored: expect.any(Function) }),
+    )
+    expect(harness.credentials.records.get(ACCOUNT_KEY)).toEqual(grantRecord(newGrant))
+    expect(harness.revocationUnconfirmed()).toBe(false)
+  })
+
+  it("does not revoke when the same account signs in again with the same client id", async () => {
+    const harness = setup({ initial: grant({ clientId: "oaiapp_1", subject: "subject-1" }) })
+    const epoch = harness.state.epoch()
+    expect(
+      await harness.state.completeSignIn({
+        epoch,
+        registration: REGISTRATION,
+        grant: grant({ accessToken: "new-access", refreshToken: "new-refresh" }),
+      }),
+    ).toBe("saved")
+    expect(harness.revoke).not.toHaveBeenCalled()
+  })
+
+  it("revokes when the same account signs in with another client id", async () => {
+    const harness = setup({
+      initial: grant({
+        clientId: "oaiapp_1",
+        subject: "subject-1",
+        refreshToken: "old-refresh",
+      }),
+    })
+    const epoch = harness.state.epoch()
+    expect(
+      await harness.state.completeSignIn({
+        epoch,
+        registration: { clientId: "oaiapp_2", subject: "subject-1", email: "user@example.com" },
+        grant: grant({
+          clientId: "oaiapp_2",
+          subject: "subject-1",
+          refreshToken: "new-refresh",
+        }),
+      }),
+    ).toBe("saved")
+    expect(harness.revoke).toHaveBeenCalledWith(
+      { refreshToken: "old-refresh", clientId: "oaiapp_1" },
+      expect.anything(),
+    )
+  })
+
+  it("sets the revocation notice when replacing another account's grant cannot be revoked", async () => {
+    const harness = setup({
+      initial: grant({
+        clientId: "oaiapp_A",
+        subject: "subject-A",
+        email: "a@example.com",
+      }),
+      revoke: async () => "unconfirmed",
+    })
+    const epoch = harness.state.epoch()
+    expect(
+      await harness.state.completeSignIn({
+        epoch,
+        registration: { clientId: "oaiapp_B", subject: "subject-B", email: "b@example.com" },
+        grant: grant({
+          clientId: "oaiapp_B",
+          subject: "subject-B",
+          email: "b@example.com",
+        }),
+      }),
+    ).toBe("saved")
+    expect(harness.revocationUnconfirmed()).toBe(true)
+  })
+
+  it("does not fail the sign-in when revocation throws", async () => {
+    const harness = setup({
+      initial: grant({
+        clientId: "oaiapp_A",
+        subject: "subject-A",
+        email: "a@example.com",
+      }),
+      revoke: async () => {
+        throw new Error("offline")
+      },
+    })
+    const epoch = harness.state.epoch()
+    expect(
+      await harness.state.completeSignIn({
+        epoch,
+        registration: { clientId: "oaiapp_B", subject: "subject-B", email: "b@example.com" },
+        grant: grant({
+          clientId: "oaiapp_B",
+          subject: "subject-B",
+          email: "b@example.com",
+        }),
+      }),
+    ).toBe("saved")
+    expect(harness.revocationUnconfirmed()).toBe(true)
+  })
+
+  it("clears an older revocation notice when a sign-in commits", async () => {
+    const harness = setup({ revocationUnconfirmed: true })
+    const epoch = harness.state.epoch()
+    expect(
+      await harness.state.completeSignIn({ epoch, registration: REGISTRATION, grant: grant() }),
+    ).toBe("saved")
+    expect(harness.revocationUnconfirmed()).toBe(false)
   })
 })

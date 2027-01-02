@@ -58,6 +58,7 @@ function setup(
     registration?: Registration
     grantRead?: GrantRead
     expired?: boolean
+    revocationUnconfirmed?: boolean
     pending?: PendingSignIn | null
     error?: SignInErrorCode | null
     completing?: boolean
@@ -75,6 +76,7 @@ function setup(
   let completing = options.completing ?? false
   let grantRead: GrantRead = options.grantRead ?? { kind: "absent" }
   let expired = options.expired ?? false
+  let revocationUnconfirmed = options.revocationUnconfirmed ?? false
   let snapshot = options.catalog
   let modelsError = options.modelsError ?? null
   const flow = {
@@ -106,7 +108,7 @@ function setup(
   }
   const store = {
     registration: vi.fn(async () => options.registration),
-    session: vi.fn(async () => ({ expired })),
+    session: vi.fn(async () => ({ expired, revocationUnconfirmed })),
   }
   const catalog = {
     current: vi.fn(() => snapshot),
@@ -124,6 +126,7 @@ function setup(
       if (options.signOutThrows !== undefined) throw options.signOutThrows
       grantRead = { kind: "absent" }
       expired = false
+      revocationUnconfirmed = false
       snapshot = undefined
       modelsError = null
     }),
@@ -150,6 +153,7 @@ describe("subscription service api", () => {
       hiddenModels: [],
       modelsError: null,
       lastError: null,
+      notice: null,
     })
   })
 
@@ -171,6 +175,7 @@ describe("subscription service api", () => {
       hiddenModels: [{ id: "old", name: "Old", reason: "unknown-context-window" }],
       modelsError: "models-refresh-failed",
       lastError: "state-mismatch",
+      notice: null,
     })
   })
 
@@ -252,6 +257,14 @@ describe("subscription service api", () => {
     const harness = setup({ grantRead: { kind: "valid", grant: GRANT }, expired: true })
     const status = await subscriptionStatus(harness.deps)
     expect(status.state).toBe("signed-in")
+    expect(status.lastError).toBeNull()
+  })
+
+  it("reports the revocation notice as a notice rather than an error", async () => {
+    const harness = setup({ revocationUnconfirmed: true })
+    const status = await subscriptionStatus(harness.deps)
+    expect(status.state).toBe("signed-out")
+    expect(status.notice).toBe("revocation-unconfirmed")
     expect(status.lastError).toBeNull()
   })
 

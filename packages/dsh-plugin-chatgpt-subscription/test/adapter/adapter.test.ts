@@ -36,6 +36,7 @@ const STORED: StoredModel = {
     max: "max",
   },
   defaultEffort: "medium",
+  supportsFastMode: true,
 }
 
 function stored(id: string, contextWindow = 1000): StoredModel {
@@ -144,10 +145,20 @@ async function startServer(handler: (request: IncomingMessage, response: ServerR
   }
 }
 
-function serverAdapter(baseUrl: string) {
+function serverAdapter(
+  baseUrl: string,
+  options: { fastMode?: (sessionId: string) => boolean } = {},
+) {
   const models = createPiModels([STORED]).map((model) => ({ ...model, baseUrl }))
-  const provider = createPiProvider(models, openAIResponsesApi())
-  const profile = { ...createProfile([STORED]), piProvider: provider }
+  const fastModeAccess =
+    options.fastMode === undefined
+      ? undefined
+      : {
+          enabled: options.fastMode,
+          supports: (modelId: string) => modelId === STORED.id && STORED.supportsFastMode === true,
+        }
+  const provider = createPiProvider(models, openAIResponsesApi(), fastModeAccess)
+  const profile = { ...createProfile([STORED], options.fastMode), piProvider: provider }
   return new SubscriptionAdapter(portsFor(STORED), {
     profiles: () => new Map([[PROVIDER_ID, profile]]),
     resolveApiKey: async () => "access-token",
@@ -487,5 +498,60 @@ describe("subscription adapter", () => {
     await expect(iterable[Symbol.asyncIterator]().next()).rejects.toMatchObject({
       code: "MISSING_CREDENTIAL",
     })
+  })
+
+  it("sends the priority tier only for a fast-mode session and supported model", async () => {
+    const bodies: string[] = []
+    const server = await startServer((request, response) => {
+      let body = ""
+      request.setEncoding("utf8")
+      request.on("data", (chunk: string) => {
+        body += chunk
+      })
+      request.on("end", () => {
+        bodies.push(body)
+        response.writeHead(429, { "content-type": "application/json" })
+        response.end(
+          JSON.stringify({
+            error: {
+              code: "subscription_sharing_usage_limit_exceeded",
+              message: "stop",
+            },
+          }),
+        )
+      })
+    })
+    try {
+      const baseline = serverAdapter(server.url)
+      const off = serverAdapter(server.url, { fastMode: () => false })
+      const on = serverAdapter(server.url, { fastMode: (sessionId) => sessionId === "s1" })
+      const request = (sessionId?: string, purpose?: string) => {
+        return {
+          provider: PROVIDER_ID,
+          model: STORED.id,
+          messages: [{ role: "user", content: [{ type: "text", text: "hi" }] }],
+          ...(sessionId === undefined ? {} : { sessionId }),
+          ...(purpose === undefined ? {} : { purpose }),
+        } as never
+      }
+      for (const adapter of [baseline, off, on]) {
+        for await (const _chunk of adapter.stream(request("s1"))) {
+        }
+      }
+      expect(JSON.parse(bodies[0] ?? "")).not.toHaveProperty("service_tier")
+      expect(bodies[1]).toBe(bodies[0])
+      expect(JSON.parse(bodies[2] ?? "")).toMatchObject({ service_tier: "priority" })
+      for await (const _chunk of on.stream(request("s2"))) {
+      }
+      expect(JSON.parse(bodies[3] ?? "")).not.toHaveProperty("service_tier")
+      for await (const _chunk of on.stream(request())) {
+      }
+      expect(JSON.parse(bodies[4] ?? "")).not.toHaveProperty("service_tier")
+      for await (const _chunk of on.stream(request("s1", "session-title"))) {
+      }
+      expect(JSON.parse(bodies[5] ?? "")).toMatchObject({ service_tier: "priority" })
+    } finally {
+      await server.close()
+    }
   })
 })

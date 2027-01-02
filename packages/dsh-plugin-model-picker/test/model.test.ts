@@ -12,6 +12,7 @@ import {
   preferredEffort,
   pushRecent,
   RECENT_VISIBLE,
+  sameModelName,
   searchEntries,
   stepIndex,
   toggleRef,
@@ -275,5 +276,12 @@ describe("lists", () => {
     expect(stepIndex(1, -7, 5, false)).toBe(0)
     expect(stepIndex(-1, -1, 5, true)).toBe(4)
     expect(stepIndex(0, 1, 0, true)).toBe(-1)
+  })
+
+  it("treats spaces and hyphens as equal when comparing a model name and id", () => {
+    expect(sameModelName("GPT-6.1 Terra", "gpt-6.1-terra")).toBe(true)
+    expect(sameModelName("GPT 6.1 Terra", "gpt-6.1-terra")).toBe(true)
+    expect(sameModelName("GPT-6.1-Terra", "gpt 6.1 terra")).toBe(true)
+    expect(sameModelName("GPT-6.1 Terra", "gpt-6.1-terra-mini")).toBe(false)
   })
 })

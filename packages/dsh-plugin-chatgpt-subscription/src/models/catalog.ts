@@ -85,6 +85,9 @@ export class ModelCatalog {
   }
 
   private isFresh(): boolean {
+    if (this.snapshot?.models.some((model) => model.supportsFastMode === undefined) === true) {
+      return false
+    }
     const updatedAt = this.snapshot?.updatedAt ?? 0
     return this.ports.now() - updatedAt < CATALOG_MAX_AGE_MS
   }

@@ -1,8 +1,8 @@
 import { CONFIG_NAMESPACE } from "./config"
 import { createEffortStore } from "./efforts"
-import { createFastModeStore, isFastModeRemote } from "./fast-mode"
+import { createFastModeRegistry, FAST_MODE_REGISTRY_SERVICE } from "./fast-mode-registry"
 import { createFavoritesStore } from "./favorites"
-import { en, ja } from "./i18n"
+import { en, ja, zh } from "./i18n"
 import { ModelPicker } from "./Picker"
 import { createRecentStore, type StorageEventTarget, type StorageLike } from "./recent"
 import { PICKER_CSS } from "./styles"
@@ -55,7 +55,10 @@ function storageEvents(): StorageEventTarget | undefined {
  * settings entry, recent models in this browser.
  */
 export function apply(ctx: ClientContext): void {
-  ctx.effect(() => ctx.locale.register(CONFIG_NAMESPACE, { en, ja }), "model-picker: dictionaries")
+  ctx.effect(
+    () => ctx.locale.register(CONFIG_NAMESPACE, { en, ja, zh }),
+    "model-picker: dictionaries",
+  )
 
   ctx.effect(() => {
     const tag = document.createElement("style")
@@ -83,12 +86,8 @@ export function apply(ctx: ClientContext): void {
     scope.effect(() => team.connect(scope.remote.agentTeams), "model-picker: agent teamwork")
   })
 
-  const fastMode = createFastModeStore()
-  ctx.inject(["remote", "remote:claudeSubscriptionFastMode"], (scope) => {
-    const remote = scope.get("remote:claudeSubscriptionFastMode")
-    if (!isFastModeRemote(remote)) return
-    scope.effect(() => fastMode.connect(remote), "model-picker: fast mode")
-  })
+  const fastMode = createFastModeRegistry()
+  ctx.provide(FAST_MODE_REGISTRY_SERVICE, fastMode)
 
   ctx.effect(
     () =>

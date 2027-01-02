@@ -14,6 +14,9 @@ import { PI_AUTH_CONTEXT, PI_CREDENTIAL_STORE } from "./adapter/pi-auth"
 import { ProfileStore } from "./adapter/profile-store"
 import { DISPLAY_NAME, PROVIDER_ID, REDIRECT_HOST, REDIRECT_PATH, REDIRECT_PORT } from "./contract"
 import { TokenManager } from "./credentials/token-manager"
+import { FAST_MODE_DOMAIN } from "./fast-mode/domain"
+import { ChatGPTSubscriptionFastModeService } from "./fast-mode/service"
+import { createFastModeStore } from "./fast-mode/store"
 import { ModelCatalog } from "./models/catalog"
 import { createModelsClient } from "./models/client"
 import { SignInFlow } from "./oauth/flow"
@@ -21,6 +24,7 @@ import { createIdTokenVerifier } from "./oauth/id-token"
 import { createJwksFetcher } from "./oauth/jwks"
 import { startLoopback } from "./oauth/loopback"
 import { createSecrets } from "./oauth/pkce"
+import { createRevocationClient } from "./oauth/revocation"
 import { createTokenClient } from "./oauth/token"
 import { ChatGPTSubscriptionService } from "./remote/service"
 import { createAccountStore, STATE_DOMAIN, type StateRecord, type StateTable } from "./store/domain"
@@ -55,25 +59,46 @@ interface StateDomain {
   close(): Promise<void>
 }
 
+interface FastModeDomain {
+  table(name: "fast_mode"): {
+    get(key: string): { enabled: boolean } | undefined
+    put(key: string, value: { enabled: boolean }): Promise<void>
+    delete(key: string): Promise<boolean>
+  }
+  close(): Promise<void>
+}
+
 interface HostServices {
   readonly storageDomain: {
     open(spec: typeof STATE_DOMAIN): Promise<StateDomain>
+    open(spec: typeof FAST_MODE_DOMAIN): Promise<FastModeDomain>
   }
 }
 
 export async function apply(ctx: Context): Promise<void> {
   const services = ctx as unknown as HostServices
   const domain = await services.storageDomain.open(STATE_DOMAIN)
+  let fastModeDomain: FastModeDomain
+  try {
+    fastModeDomain = await services.storageDomain.open(FAST_MODE_DOMAIN)
+  } catch (error) {
+    await domain.close()
+    throw error
+  }
   let disposeFlow: (() => Promise<void>) | undefined
   ctx.effect(
     () => async () => {
       try {
         if (disposeFlow !== undefined) await disposeFlow()
       } finally {
-        await domain.close()
+        try {
+          await fastModeDomain.close()
+        } finally {
+          await domain.close()
+        }
       }
     },
-    "chatgpt-subscription: sign-in listener and state domain",
+    "chatgpt-subscription: sign-in listener and state domains",
   )
   const domainTable = domain.table("state")
   const table: StateTable = {
@@ -82,10 +107,19 @@ export async function apply(ctx: Context): Promise<void> {
     delete: (key) => domainTable.delete(key),
   }
   const store = createAccountStore(table)
+  const fastModeTable = fastModeDomain.table("fast_mode")
+  const fastModeStore = createFastModeStore({
+    get: (key) => fastModeTable.get(key),
+    put: (key, value) => fastModeTable.put(key, value),
+    delete: async (key) => {
+      await fastModeTable.delete(key)
+    },
+  })
   const credentials = ctx.credentials
   const now = () => Date.now()
   const fetchImpl = (input: string, init: RequestInit) => globalThis.fetch(input, init)
   const tokenClient = createTokenClient({ fetch: fetchImpl, now })
+  const revocationClient = createRevocationClient({ fetch: fetchImpl, now })
   const modelsClient = createModelsClient(fetchImpl)
   const idTokens = createIdTokenVerifier({
     fetchJwks: createJwksFetcher({ fetch: fetchImpl }),
@@ -97,6 +131,7 @@ export async function apply(ctx: Context): Promise<void> {
     store: {
       saveRegistration: (registration) => store.saveRegistration(registration),
       setExpired: (expired) => store.setExpired(expired),
+      setRevocationUnconfirmed: (unconfirmed) => store.setRevocationUnconfirmed(unconfirmed),
     },
     clearCatalog: () => catalog.clear(),
     now,
@@ -105,6 +140,7 @@ export async function apply(ctx: Context): Promise<void> {
         { refreshToken: input.refreshToken, clientId: input.clientId },
         input.signal,
       ),
+    revoke: (input, options) => revocationClient.revoke(input, options),
   })
   const tokenManager = new TokenManager(account)
   const flow = new SignInFlow({
@@ -147,16 +183,24 @@ export async function apply(ctx: Context): Promise<void> {
     },
   })
   await catalog.start()
-  const profiles = new ProfileStore(catalog.current(), () => {
-    ctx.emit("llm/models-updated", PROVIDER_ID)
-  })
+  const profiles = new ProfileStore(
+    catalog.current(),
+    () => {
+      ctx.emit("llm/models-updated", PROVIDER_ID)
+    },
+    (sessionId) => fastModeStore.enabled(sessionId),
+  )
   profileStore = profiles
   const adapter = new SubscriptionAdapter(
     {
       listModels: async () => {
-        await catalog.refreshIfStale()
         const snapshot = catalog.current()
-        return snapshot === undefined ? [] : snapshot.models.map(modelSummary)
+        if (snapshot === undefined) {
+          await catalog.refreshIfStale()
+          return catalog.current()?.models.map(modelSummary) ?? []
+        }
+        void catalog.refreshIfStale().catch(() => {})
+        return snapshot.models.map(modelSummary)
       },
       resolveModel: (_provider, modelId) => {
         const model = catalog.current()?.models.find((entry) => entry.id === modelId)
@@ -200,4 +244,11 @@ export async function apply(ctx: Context): Promise<void> {
   ctx.llm.registerConfigurableProviders([entry])
   ctx.llm.registerAdapter([PROVIDER_ID], adapter)
   new ChatGPTSubscriptionService(ctx, { store, account, flow, catalog })
+  new ChatGPTSubscriptionFastModeService(ctx, {
+    store: fastModeStore,
+    supports: async (model) =>
+      catalog
+        .current()
+        ?.models.some((entry) => entry.id === model && entry.supportsFastMode === true) === true,
+  })
 }

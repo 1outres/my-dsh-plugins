@@ -65,9 +65,15 @@ export interface LocaleService {
   bind(namespace: string): Translate
 }
 
+export interface ClientScope {
+  get(name: string): unknown
+  effect(effect: () => (() => void) | undefined, label?: string): void
+}
+
 export interface ClientContext {
   effect(effect: () => (() => void) | undefined, label?: string): void
   get(name: string): unknown
+  inject(deps: string[], callback: (scope: ClientScope) => void): void
   slots: SlotsService
   locale: LocaleService
   remote: RemoteService

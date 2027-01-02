@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { CONFIG_NAMESPACE } from "../src/client/config"
 import type { EffortStore } from "../src/client/efforts"
-import type { FastModeStore } from "../src/client/fast-mode"
+import type { FastModeRemote } from "../src/client/fast-mode"
+import { FAST_MODE_REGISTRY_SERVICE, type FastModeRegistry } from "../src/client/fast-mode-registry"
 import { apply, inject, SEAT, SEAT_PRIORITY } from "../src/client/index"
 import { ModelPicker } from "../src/client/Picker"
 import type { TeamModeStore } from "../src/client/team"
@@ -65,13 +66,10 @@ const directoryState: ModelDirectoryState = {
   error: null,
 }
 
-function createHarness(
-  options: { subagents?: string[]; agentTeams?: boolean; fastMode?: boolean } = {},
-) {
+function createHarness(options: { subagents?: string[]; agentTeams?: boolean } = {}) {
   const effects: (() => void)[] = []
   const teamCalls: [string, boolean][] = []
-  const fastModeStatusCalls: [string, string][] = []
-  const fastModeCalls: [string, boolean][] = []
+  const provided = new Map<string, unknown>()
   const registrations: { options: Record<string, unknown>; component: unknown }[] = []
   const injected: string[] = []
   const locales: string[] = []
@@ -103,6 +101,14 @@ function createHarness(
     effect: (effect: () => (() => void) | undefined) => {
       const dispose = effect()
       if (typeof dispose === "function") effects.push(dispose)
+    },
+    provide: (name: string, value: unknown) => {
+      provided.set(name, value)
+      const dispose = () => {
+        if (provided.get(name) === value) provided.delete(name)
+      }
+      effects.push(dispose)
+      return dispose
     },
     slots: {
       inject: (key: string, register: () => () => void) => {
@@ -157,23 +163,10 @@ function createHarness(
         },
       },
     },
-    get: (name: string) =>
-      name === "remote:claudeSubscriptionFastMode" && options.fastMode === true
-        ? {
-            status: async (sessionId: string, model: string) => {
-              fastModeStatusCalls.push([sessionId, model])
-              return { ok: true as const, value: { supported: true, enabled: false } }
-            },
-            setEnabled: async (sessionId: string, enabled: boolean) => {
-              fastModeCalls.push([sessionId, enabled])
-              return { ok: true as const, value: enabled }
-            },
-          }
-        : undefined,
+    get: () => undefined,
     inject: (deps: string[], callback: (scope: unknown) => void) => {
       const mounted = new Set(["remote"])
       if (options.agentTeams === true) mounted.add("remote:agentTeams")
-      if (options.fastMode === true) mounted.add("remote:claudeSubscriptionFastMode")
       if (!deps.every((dep) => mounted.has(dep))) return
       callback(ctx)
     },
@@ -188,8 +181,7 @@ function createHarness(
     loads,
     selections,
     teamCalls,
-    fastModeStatusCalls,
-    fastModeCalls,
+    provided,
     dispose() {
       for (const dispose of effects.reverse()) dispose()
     },
@@ -205,7 +197,7 @@ type Face = {
   recent: { getSnapshot(): unknown }
   efforts: EffortStore
   team: TeamModeStore
-  fastMode: FastModeStore
+  fastMode: FastModeRegistry
 }
 
 function faceOf(harness: ReturnType<typeof createHarness>, sessionId: string): Face {
@@ -296,30 +288,41 @@ describe("model-picker client half", () => {
     expect(inject).not.toContain("remote:claudeSubscriptionFastMode")
   })
 
-  it("offers no Fast mode switch without the claude-subscription remote face", () => {
+  it("offers no Fast mode switch when no provider registers", () => {
     const harness = createHarness()
     apply(harness.ctx)
 
-    expect(faceOf(harness, "s1").fastMode.getSnapshot()).toBeNull()
+    expect(faceOf(harness, "s1").fastMode.getSnapshot().size).toBe(0)
   })
 
-  it("reaches the Fast mode remote while claude-subscription mounts it", async () => {
-    const harness = createHarness({ fastMode: true })
+  it("reaches a provider Fast mode remote through the registry", async () => {
+    const harness = createHarness()
     apply(harness.ctx)
+    const registry = harness.provided.get(FAST_MODE_REGISTRY_SERVICE) as FastModeRegistry
+    const face: FastModeRemote = {
+      status: vi.fn(async () => ({
+        ok: true as const,
+        value: { supported: true, enabled: false },
+      })),
+      setEnabled: vi.fn(async (_sessionId, enabled) => ({ ok: true as const, value: enabled })),
+    }
+    const disconnect = registry.register({ provider: "claude-subscription", remote: face })
 
     const { fastMode } = faceOf(harness, "s1")
-    const remote = fastMode.getSnapshot()
-    expect(remote).not.toBeNull()
+    const remote = fastMode.getSnapshot().get("claude-subscription")
+    expect(remote).toBe(face)
     await expect(remote?.status("s1", "claude-opus-5-5")).resolves.toEqual({
       ok: true,
       value: { supported: true, enabled: false },
     })
     await expect(remote?.setEnabled("s1", true)).resolves.toEqual({ ok: true, value: true })
-    expect(harness.fastModeStatusCalls).toEqual([["s1", "claude-opus-5-5"]])
-    expect(harness.fastModeCalls).toEqual([["s1", true]])
+    expect(face.status).toHaveBeenCalledWith("s1", "claude-opus-5-5")
+    expect(face.setEnabled).toHaveBeenCalledWith("s1", true)
 
+    disconnect()
+    expect(fastMode.getSnapshot().size).toBe(0)
     harness.dispose()
-    expect(fastMode.getSnapshot()).toBeNull()
+    expect(harness.provided.has(FAST_MODE_REGISTRY_SERVICE)).toBe(false)
   })
 
   it("registers its dictionary and stylesheet and removes everything on teardown", () => {

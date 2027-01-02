@@ -20,6 +20,7 @@ function status(
     hiddenModels: [],
     modelsError: null,
     lastError: null,
+    notice: null,
     ...overrides,
   }
 }

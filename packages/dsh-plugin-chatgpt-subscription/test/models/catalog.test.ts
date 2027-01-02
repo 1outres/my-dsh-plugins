@@ -24,6 +24,7 @@ function storedModel(id: string): StoredModel {
       max: null,
     },
     defaultEffort: "low",
+    supportsFastMode: true,
   }
 }
 
@@ -41,6 +42,7 @@ function responseFor(ids: string[]) {
       input_modalities: ["text"],
       supported_reasoning_levels: [{ effort: "low" }],
       default_reasoning_level: "low",
+      service_tiers: [{ id: "priority" }],
     })),
   }
 }
@@ -133,6 +135,32 @@ describe("model catalog", () => {
     await harness.catalog.start()
     await harness.catalog.refreshIfStale()
     expect(harness.fetchModels).not.toHaveBeenCalled()
+  })
+
+  it("refreshes a catalog stored before fast mode support without failing start", async () => {
+    const oldModel = {
+      id: "a",
+      name: "a",
+      contextWindow: 1000,
+      input: ["text"] as ("text" | "image")[],
+      reasoning: true,
+      thinkingLevelMap: {
+        off: null,
+        minimal: null,
+        low: "low" as const,
+        medium: null,
+        high: null,
+        xhigh: null,
+        max: null,
+      },
+      defaultEffort: "low" as const,
+    }
+    const initial: CatalogSnapshot = { models: [oldModel], hidden: [], updatedAt: NOW }
+    const harness = setup({ initial })
+    await harness.catalog.start()
+    expect(harness.catalog.current()).toEqual(initial)
+    await harness.catalog.refreshIfStale()
+    expect(harness.fetchModels).toHaveBeenCalledTimes(1)
   })
 
   it("refreshes a stale catalog and reports the change", async () => {

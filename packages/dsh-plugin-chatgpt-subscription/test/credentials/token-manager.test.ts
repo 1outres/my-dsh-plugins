@@ -73,10 +73,12 @@ function setup(
       setExpired: async (value: boolean) => {
         expired = value
       },
+      setRevocationUnconfirmed: async () => {},
     },
     clearCatalog: async () => {},
     now: () => options.now ?? NOW,
     refresh,
+    revoke: async () => "confirmed",
   })
   return {
     manager: new TokenManager(state),
@@ -280,13 +282,13 @@ describe("token manager", () => {
       },
     })
     await expect(harness.manager.accessToken()).rejects.toMatchObject({ code: "SERVER" })
-    expect(harness.credentials.records.has(ACCOUNT_KEY)).toBe(true)
+    expect(harness.credentials.records.has(ACCOUNT_KEY)).toBe(false)
     expect(harness.state.storageFailed()).toBe(true)
     fail = false
     await expect(harness.manager.accessToken()).rejects.toMatchObject({
       code: "MISSING_CREDENTIAL",
     })
     expect(harness.credentials.records.has(ACCOUNT_KEY)).toBe(false)
-    expect(harness.state.storageFailed()).toBe(false)
+    expect(harness.state.storageFailed()).toBe(true)
   })
 })

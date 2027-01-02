@@ -16,13 +16,8 @@ import { createPortal } from "react-dom"
 import { refKey } from "./config"
 import type { EffortStore } from "./efforts"
 import { FastModeRow } from "./FastModeRow"
-import {
-  type FastModeStatus,
-  type FastModeStore,
-  fastModeModel,
-  loadFastModeStatus,
-  settleFastModeToggle,
-} from "./fast-mode"
+import { type FastModeStatus, loadFastModeStatus, settleFastModeToggle } from "./fast-mode"
+import { type FastModeRegistry, fastModeRemoteFor } from "./fast-mode-registry"
 import type { FavoritesStore } from "./favorites"
 import { fastModeTabExit, nextFocusIndex } from "./focus"
 import {
@@ -45,6 +40,7 @@ import {
   type ModelEntry,
   preferredEffort,
   providerName,
+  sameModelName,
   stepIndex,
 } from "./model"
 import { isCoarsePointer, type MenuPlacement, placeMenu, viewBoxOf } from "./placement"
@@ -53,6 +49,7 @@ import { TeamRow } from "./TeamRow"
 import type { ModelSelectionProjection, TeamModeProjection, TeamModeStore } from "./team"
 import type {
   ModelDirectoryState,
+  ModelProviderGroup,
   ModelRef,
   ModelSelection,
   Observable,
@@ -78,7 +75,7 @@ export interface PickerProps {
   efforts: EffortStore
   /** Saves the Agent teamwork selection while the Host offers it. */
   team?: TeamModeStore
-  fastMode?: FastModeStore
+  fastMode?: FastModeRegistry
   /** Standard Session-scope props of the slot runtime. */
   sessionId?: string
   useProjection?: (key: string) => unknown
@@ -144,7 +141,8 @@ function TeamSection(props: TeamSectionProps) {
 
 interface FastModeSectionProps {
   sessionId: string
-  fastMode: FastModeStore
+  fastMode: FastModeRegistry
+  groups: readonly ModelProviderGroup[]
   selection: ModelSelection | null
   locked: boolean
   reportFailure: (message: string) => void
@@ -153,39 +151,74 @@ interface FastModeSectionProps {
 }
 
 function FastModeSection(props: FastModeSectionProps) {
-  const { sessionId, fastMode, selection, locked, reportFailure, onKeyDown, t } = props
-  const remote = useObservable(fastMode)
-  const model = fastModeModel(selection)
-  const [loaded, setLoaded] = useState<{ model: string; status: FastModeStatus } | null>(null)
+  const { sessionId, fastMode, groups, selection, locked, reportFailure, onKeyDown, t } = props
+  const remotes = useObservable(fastMode)
+  const provider = selection?.provider ?? null
+  const model = selection?.model ?? null
+  const remote = fastModeRemoteFor(remotes, selection)
+  const [loaded, setLoaded] = useState<{
+    sessionId: string
+    provider: string
+    model: string
+    status: FastModeStatus
+  } | null>(null)
   const [pending, setPending] = useState(false)
+  const pendingRef = useRef(false)
+  const listed =
+    provider !== null &&
+    model !== null &&
+    groups.some(
+      (group) => group.id === provider && group.models.some((entry) => entry.id === model),
+    )
 
   useEffect(() => {
-    setLoaded(null)
-    if (remote === null || model === null) return
+    if (remote === undefined || provider === null || model === null) return
+    const stillListed = groups.some(
+      (group) => group.id === provider && group.models.some((entry) => entry.id === model),
+    )
+    if (!stillListed) return
     let live = true
     loadFastModeStatus(remote.status(sessionId, model)).then((next) => {
-      if (live && next !== null) setLoaded({ model, status: next })
+      if (!live) return
+      setLoaded(next === null ? null : { sessionId, provider, model, status: next })
     })
     return () => {
       live = false
     }
-  }, [remote, sessionId, model])
+  }, [remote, sessionId, provider, model, groups])
 
-  const status = loaded !== null && loaded.model === model ? loaded.status : null
-  if (remote === null || status === null) return null
+  const status =
+    loaded !== null &&
+    loaded.sessionId === sessionId &&
+    loaded.provider === provider &&
+    loaded.model === model
+      ? loaded.status
+      : null
+  if (remote === undefined || provider === null || model === null || !listed || status === null) {
+    return null
+  }
 
   const toggle = () => {
+    if (pendingRef.current || locked) return
+    pendingRef.current = true
     setPending(true)
-    settleFastModeToggle(remote.setEnabled(sessionId, !status.enabled)).then((outcome) => {
+    const request = Promise.resolve().then(() => remote.setEnabled(sessionId, !status.enabled))
+    settleFastModeToggle(request).then((outcome) => {
+      pendingRef.current = false
       setPending(false)
       if (outcome.kind === "failed") {
         reportFailure(t("fast.failed", { message: outcome.message }))
         return
       }
       setLoaded((previous) =>
-        previous === null || previous.model !== model
+        previous === null ||
+        previous.sessionId !== sessionId ||
+        previous.provider !== provider ||
+        previous.model !== model
           ? previous
           : {
+              sessionId,
+              provider,
               model,
               status: { supported: previous.status.supported, enabled: outcome.enabled },
             },
@@ -224,10 +257,6 @@ function classes(...names: (string | false | undefined)[]): string {
 
 function refOf(entry: ModelEntry): ModelRef {
   return { provider: entry.provider.id, model: entry.model.id }
-}
-
-function sameName(left: string, right: string): boolean {
-  return left.trim().toLowerCase() === right.trim().toLowerCase()
 }
 
 /** Subscribe to an observable store, keeping `this` for class-backed stores. */
@@ -990,7 +1019,7 @@ export function ModelPicker(props: PickerProps) {
                       const favorite = favoriteKeys.has(entry.key)
                       const active = index === activeIndex
                       const pendingHere = pending !== null && isSelected(entry, pending)
-                      const showId = !sameName(entry.model.name, entry.model.id)
+                      const showId = !sameModelName(entry.model.name, entry.model.id)
                       return (
                         <div key={row?.id ?? entry.key} className="dsh-mp-row">
                           <button
@@ -1102,6 +1131,7 @@ export function ModelPicker(props: PickerProps) {
                 <FastModeSection
                   sessionId={sessionId}
                   fastMode={fastMode}
+                  groups={state.groups}
                   selection={current}
                   locked={locked || busy}
                   reportFailure={showToast}

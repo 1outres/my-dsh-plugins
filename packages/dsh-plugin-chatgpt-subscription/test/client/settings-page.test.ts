@@ -31,6 +31,7 @@ function status(
     hiddenModels: [],
     modelsError: null,
     lastError: null,
+    notice: null,
     ...overrides,
   }
 }
@@ -222,6 +223,16 @@ describe("ChatGPT subscription settings page", () => {
     expect(buttonMarkup(html, en.continueWithChatgpt ?? "")).toBeDefined()
     expect(buttonMarkup(html, en.useAnotherAccount ?? "")).toBeDefined()
     expect(buttonMarkup(html, en.signOut ?? "")).toBeDefined()
+  })
+
+  it("shows the revocation notice with a link to ChatGPT settings", async () => {
+    const { controller } = await controllerWith(
+      status("signed-out", { notice: "revocation-unconfirmed" }),
+    )
+    const html = render(controller)
+    expect(html).toContain(en.noticeRevocationUnconfirmed ?? "")
+    expect(html).toContain('href="https://chatgpt.com/settings"')
+    expect(html).toContain(en.openChatgptSettings ?? "")
   })
 
   it("uses a visible focus style and no inline outline none", async () => {

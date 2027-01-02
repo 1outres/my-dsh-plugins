@@ -21,7 +21,10 @@ const registrationRecordSchema = z.strictObject({
   email: z.string().min(1).nullable(),
 })
 
-const sessionRecordSchema = z.strictObject({ expired: z.boolean() })
+const sessionRecordSchema = z.strictObject({
+  expired: z.boolean(),
+  revocationUnconfirmed: z.boolean().default(false),
+})
 
 const stateRecordSchema = z.union([
   hostRecordSchema,
@@ -46,6 +49,7 @@ export interface StateTable {
 
 export interface SessionState {
   readonly expired: boolean
+  readonly revocationUnconfirmed: boolean
 }
 
 export interface AccountStore {
@@ -57,6 +61,7 @@ export interface AccountStore {
   clearCatalog(): Promise<void>
   session(): Promise<SessionState>
   setExpired(expired: boolean): Promise<void>
+  setRevocationUnconfirmed(unconfirmed: boolean): Promise<void>
 }
 
 export interface AccountStoreOptions {
@@ -75,6 +80,12 @@ export function createAccountStore(
 ): AccountStore {
   const newHostId = options.newHostId ?? createHostId
   let hostPromise: Promise<string> | undefined
+
+  function currentSession(): SessionState {
+    const stored = table.get(SESSION_KEY)
+    if (stored === undefined) return { expired: false, revocationUnconfirmed: false }
+    return parseStored(sessionRecordSchema, stored)
+  }
 
   async function loadOrCreateHostId(): Promise<string> {
     const existing = table.get(HOST_KEY)
@@ -114,12 +125,13 @@ export function createAccountStore(
       await table.delete(CATALOG_KEY)
     },
     async session() {
-      const stored = table.get(SESSION_KEY)
-      if (stored === undefined) return { expired: false }
-      return parseStored(sessionRecordSchema, stored)
+      return currentSession()
     },
     async setExpired(expired) {
-      await table.put(SESSION_KEY, { expired })
+      await table.put(SESSION_KEY, { ...currentSession(), expired })
+    },
+    async setRevocationUnconfirmed(unconfirmed) {
+      await table.put(SESSION_KEY, { ...currentSession(), revocationUnconfirmed: unconfirmed })
     },
   }
 }

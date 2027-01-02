@@ -143,6 +143,7 @@ export interface RemoteFaces {
 /** The slice of the browser Cordis context this plugin uses. */
 export interface ClientContext {
   effect(effect: () => (() => void) | undefined, label?: string): void
+  provide(name: string, value: unknown): () => void
   /** Run `callback` in a scope that lives while every named service is up. */
   inject(deps: string[], callback: (scope: ClientContext) => void): void
   get(name: string): unknown

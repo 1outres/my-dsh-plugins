@@ -1,7 +1,13 @@
 import type { CSSProperties, FormEvent } from "react"
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react"
-import type { SignInErrorCode } from "../contract"
-import { HIDDEN_REASON_KEYS, MODELS_ERROR_KEYS, SIGN_IN_ERROR_KEYS, STATE_KEYS } from "./config"
+import { CHATGPT_SETTINGS_URL, type SignInErrorCode } from "../contract"
+import {
+  HIDDEN_REASON_KEYS,
+  MODELS_ERROR_KEYS,
+  SIGN_IN_ERROR_KEYS,
+  STATE_KEYS,
+  SUBSCRIPTION_NOTICE_KEYS,
+} from "./config"
 import type { SubscriptionSettingsController } from "./controller"
 import { type FocusState, focusTarget } from "./focus"
 import type { Translate } from "./types"
@@ -259,6 +265,14 @@ export function SettingsPage({ controller, t }: SettingsPageProps) {
       {snapshot.error === null ? null : (
         <p style={{ ...errorStyle, marginTop: 10 }} role="alert">
           {snapshot.error}
+        </p>
+      )}
+      {status.notice === null ? null : (
+        <p style={{ ...hintStyle, marginTop: 10 }} role="status">
+          {t(SUBSCRIPTION_NOTICE_KEYS[status.notice])}{" "}
+          <a href={CHATGPT_SETTINGS_URL} target="_blank" rel="noopener noreferrer">
+            {t("openChatgptSettings")}
+          </a>
         </p>
       )}
 

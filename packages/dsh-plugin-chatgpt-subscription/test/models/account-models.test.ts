@@ -183,6 +183,36 @@ describe("mapAccountModels", () => {
     expect(mapped.models[0]?.defaultEffort).toBeUndefined()
   })
 
+  it("records whether the account offers the priority service tier", () => {
+    const priority = mapAccountModels(
+      {
+        models: [
+          accountModel({
+            service_tiers: [{ id: "priority", name: "Priority", description: "Faster responses." }],
+          }),
+        ],
+      },
+      lookupOf({}),
+    )
+    expect(priority.models[0]?.supportsFastMode).toBe(true)
+    const other = mapAccountModels(
+      { models: [accountModel({ service_tiers: [{ id: "ultrafast" }] })] },
+      lookupOf({}),
+    )
+    expect(other.models[0]?.supportsFastMode).toBe(false)
+    const absent = mapAccountModels({ models: [accountModel()] }, lookupOf({}))
+    expect(absent.models[0]?.supportsFastMode).toBe(false)
+  })
+
+  it("rejects malformed service tiers", () => {
+    expect(() =>
+      mapAccountModels(
+        { models: [accountModel({ service_tiers: [{ name: "No id" }] })] },
+        lookupOf({}),
+      ),
+    ).toThrow()
+  })
+
   it("hides a model whose reasoning levels are unknown", () => {
     const mapped = mapAccountModels(
       { models: [accountModel({ supported_reasoning_levels: undefined })] },

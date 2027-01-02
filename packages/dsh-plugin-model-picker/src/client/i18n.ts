@@ -31,8 +31,8 @@ export const en: Record<string, string> = {
   "team.description":
     "Coordinate work and progress across agents with a shared task board for better results on complex tasks, with correspondingly higher token costs.",
   "fast.label": "Fast mode",
-  "fast.description":
-    "Use Fast mode in this session. The setting is saved for this session and stays after DSH restarts.",
+  "fast.description": "Faster answers, but your plan limit is used up sooner.",
+  "fast.saved": "The setting is saved for this session and stays after DSH restarts.",
   "fast.failed": "Could not save the Fast mode setting. Try again: {message}",
   "team.failed": "Could not confirm the agent teamwork setting was saved. Try again: {message}",
   "team.disable.title": "Disable agent teamwork?",
@@ -76,8 +76,8 @@ export const ja: Record<string, string> = {
   "team.description":
     "共有タスクボードで複数のエージェントの分担と進捗を調整します。複雑なタスクでより良い結果が得られますが、その分トークンのコストも高くなります。",
   "fast.label": "高速モード",
-  "fast.description":
-    "このセッションで高速モードを使います。設定はセッションごとに保存され、DSH を再起動しても残ります。",
+  "fast.description": "応答が速くなりますが、プランの利用枠の消費も早くなります。",
+  "fast.saved": "設定はセッションごとに保存され、DSH を再起動しても残ります。",
   "fast.failed": "高速モードの設定を保存できませんでした。もう一度試してください: {message}",
   "team.failed":
     "エージェント連携の設定が保存されたことを確認できませんでした。もう一度試してください: {message}",
@@ -88,4 +88,48 @@ export const ja: Record<string, string> = {
     "無効にすると、キャッシュの再利用に影響し、その後のトークン使用量やコストが増えることがあります。いまのタスクでの連携にも影響することがあります。",
   "team.disable.cancel": "キャンセル",
   "team.disable.confirm": "無効にする",
+}
+
+export const zh: Record<string, string> = {
+  "provider.account": "DeepSeek 账号",
+  "trigger.fallback": "选择模型",
+  "trigger.loading": "正在加载模型…",
+  "trigger.selectAria": "选择模型",
+  "trigger.aria": "选择模型，当前 {model}",
+  "trigger.ariaEffort": "选择模型，当前 {model}，推理强度 {effort}",
+  "menu.aria": "模型和推理强度",
+  "list.aria": "模型",
+  "section.favorites": "收藏",
+  "section.recent": "最近使用",
+  "section.results": "搜索结果",
+  "search.placeholder": "搜索模型…",
+  "search.clear": "清除搜索",
+  "search.empty": "没有匹配的模型。",
+  "empty.models": "没有可用的模型。",
+  "status.loading": "正在刷新模型列表…",
+  "effort.label": "推理强度",
+  "effort.aria": "推理强度",
+  "effort.default": "默认",
+  "favorite.add": "添加到收藏",
+  "favorite.remove": "从收藏中移除",
+  "error.action": "模型操作失败：{message}",
+  "error.sessionInUse":
+    "此会话已被占用，可能由另一个正在运行的 DSH 实例（例如 dsh web 或桌面应用）使用。请退出其他正在运行的 DSH 实例后重试。",
+  "error.favorites": "无法保存收藏。",
+  "warning.groupLoad": "{name} 加载失败：{message}",
+  retry: "重试",
+  "team.label": "启用智能体协作",
+  "team.description":
+    "通过共享任务板协调多个智能体的分工和进度，复杂任务效果更好，但令牌费用也会相应增加。",
+  "fast.label": "快速模式",
+  "fast.description": "回答更快，但你的套餐额度会更快用完。",
+  "fast.saved": "设置按会话保存，DSH 重启后仍会保留。",
+  "fast.failed": "无法保存快速模式设置。请重试：{message}",
+  "team.failed": "无法确认智能体协作设置已保存。请重试：{message}",
+  "team.disable.title": "要禁用智能体协作吗？",
+  "team.disable.description": "在对话中途禁用智能体协作后，将不再使用共享任务工具和团队协作说明。",
+  "team.disable.warning":
+    "禁用后可能影响缓存复用，增加后续令牌用量和费用，也可能影响当前任务的协作。",
+  "team.disable.cancel": "取消",
+  "team.disable.confirm": "禁用",
 }

@@ -2,6 +2,7 @@ import type { LlmAdapter, LlmConfigurableProvider } from "@deepseek-ai/dsh-llm"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { PROVIDER_ID } from "../src/contract"
 import { ACCOUNT_KEY } from "../src/credentials/grant"
+import { FAST_MODE_DOMAIN } from "../src/fast-mode/domain"
 import { STATE_DOMAIN } from "../src/store/domain"
 
 const serviceMock = vi.hoisted(() => {
@@ -43,8 +44,24 @@ const idTokenMock = vi.hoisted(() => ({
   })),
 }))
 
+const fastModeMock = vi.hoisted(() => {
+  const instances: { deps: Record<string, unknown> }[] = []
+  class ChatGPTSubscriptionFastModeService {
+    readonly deps: Record<string, unknown>
+    constructor(_ctx: unknown, deps: Record<string, unknown>) {
+      this.deps = deps
+      instances.push({ deps })
+    }
+  }
+  return { instances, ChatGPTSubscriptionFastModeService }
+})
+
 vi.mock("../src/remote/service", () => ({
   ChatGPTSubscriptionService: serviceMock.ChatGPTSubscriptionService,
+}))
+
+vi.mock("../src/fast-mode/service", () => ({
+  ChatGPTSubscriptionFastModeService: fastModeMock.ChatGPTSubscriptionFastModeService,
 }))
 
 vi.mock("../src/oauth/loopback", () => ({
@@ -64,13 +81,15 @@ interface FakeContext {
 function setup(
   options: {
     record?: unknown
-    fetchModels?: () => Response
+    catalog?: unknown
+    fetchModels?: () => Response | Promise<Response>
     fetchHandler?: (input: string) => Response | undefined
     fiber?: unknown
   } = {},
 ) {
   let record = options.record
   const rows = new Map<string, unknown>()
+  if (options.catalog !== undefined) rows.set("catalog", options.catalog)
   const table = {
     get: (key: string) => rows.get(key),
     put: async (key: string, value: unknown) => {
@@ -154,9 +173,47 @@ function setup(
   }
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
+function grantRecord() {
+  return {
+    kind: "grant",
+    payload: {
+      accessToken: "access",
+      refreshToken: "refresh",
+      clientId: "oaiapp_1",
+      subject: "subject-1",
+      email: "user@example.com",
+      expiresAt: Date.now() + 3_600_000,
+      scopes: ["openid", "chatgpt.tokens.use.direct"],
+    },
+  }
+}
+
+const OLD_CATALOG = {
+  models: [
+    {
+      id: "gpt-old",
+      name: "GPT Old",
+      contextWindow: 1000,
+      input: ["text"],
+      reasoning: false,
+    },
+  ],
+  hidden: [],
+  updatedAt: Date.now(),
+}
+
 afterEach(() => {
   vi.unstubAllGlobals()
   serviceMock.instances.length = 0
+  fastModeMock.instances.length = 0
   loopbackMock.handles.length = 0
   loopbackMock.callbacks.length = 0
   loopbackMock.startLoopback.mockClear()
@@ -173,6 +230,7 @@ describe("plugin entry", () => {
     const harness = setup()
     await apply(harness.ctx as never)
     expect(harness.opened[0]).toBe(STATE_DOMAIN)
+    expect(harness.opened[1]).toBe(FAST_MODE_DOMAIN)
     expect(harness.routes()).toEqual([PROVIDER_ID])
     expect(harness.adapter()?.providerInfo(PROVIDER_ID)).toEqual({
       id: PROVIDER_ID,
@@ -189,6 +247,16 @@ describe("plugin entry", () => {
     expect(serviceMock.instances).toHaveLength(1)
     const deps = serviceMock.instances[0]?.deps ?? {}
     expect(Object.keys(deps).sort()).toEqual(["account", "catalog", "flow", "store"])
+  })
+
+  it("registers the fast mode service with catalog model support", async () => {
+    const harness = setup()
+    await apply(harness.ctx as never)
+    expect(fastModeMock.instances).toHaveLength(1)
+    const deps = fastModeMock.instances[0]?.deps as {
+      supports(model: string): Promise<boolean>
+    }
+    expect(await deps.supports("gpt-test")).toBe(false)
   })
 
   it("offers no models while signed out", async () => {
@@ -223,6 +291,7 @@ describe("plugin entry", () => {
                 input_modalities: ["text"],
                 supported_reasoning_levels: [{ effort: "low" }],
                 default_reasoning_level: "low",
+                service_tiers: [{ id: "priority" }],
               },
             ],
           }),
@@ -239,6 +308,85 @@ describe("plugin entry", () => {
       },
     ])
     expect(harness.emit).toHaveBeenCalledWith("llm/models-updated", PROVIDER_ID)
+    const fastModeDeps = fastModeMock.instances[0]?.deps as {
+      supports(model: string): Promise<boolean>
+    }
+    expect(await fastModeDeps.supports("gpt-listed")).toBe(true)
+  })
+
+  it("returns an old stored catalog at once and refreshes it in the background", async () => {
+    const gate = deferred<Response>()
+    const fetchModels = vi.fn(() => gate.promise)
+    const harness = setup({
+      record: grantRecord(),
+      catalog: OLD_CATALOG,
+      fetchModels,
+    })
+    await apply(harness.ctx as never)
+    expect(await harness.adapter()?.listModels(PROVIDER_ID)).toEqual([
+      {
+        provider: PROVIDER_ID,
+        id: "gpt-old",
+        name: "GPT Old",
+        inputModalities: ["text"],
+      },
+    ])
+    await vi.waitFor(() => expect(fetchModels).toHaveBeenCalledTimes(1))
+    gate.resolve(
+      new Response(
+        JSON.stringify({
+          models: [
+            {
+              slug: "gpt-old",
+              display_name: "GPT Old",
+              visibility: "list",
+              context_window: 1000,
+              input_modalities: ["text"],
+              supported_reasoning_levels: [],
+              service_tiers: [{ id: "priority" }],
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    )
+    await vi.waitFor(() =>
+      expect(harness.emit).toHaveBeenCalledWith("llm/models-updated", PROVIDER_ID),
+    )
+    const fastModeDeps = fastModeMock.instances[0]?.deps as {
+      supports(model: string): Promise<boolean>
+    }
+    expect(await fastModeDeps.supports("gpt-old")).toBe(true)
+    expect(await harness.adapter()?.listModels(PROVIDER_ID)).toEqual([
+      {
+        provider: PROVIDER_ID,
+        id: "gpt-old",
+        name: "GPT Old",
+        inputModalities: ["text"],
+      },
+    ])
+  })
+
+  it("sets modelsError when the background refresh fails", async () => {
+    const harness = setup({
+      record: grantRecord(),
+      catalog: OLD_CATALOG,
+      fetchModels: async () => new Response("bad", { status: 500 }),
+    })
+    await apply(harness.ctx as never)
+    expect(await harness.adapter()?.listModels(PROVIDER_ID)).toEqual([
+      {
+        provider: PROVIDER_ID,
+        id: "gpt-old",
+        name: "GPT Old",
+        inputModalities: ["text"],
+      },
+    ])
+    const catalog = serviceMock.instances[0]?.deps.catalog as {
+      error(): string | null
+    }
+    await vi.waitFor(() => expect(catalog.error()).toBe("models-refresh-failed"))
+    expect(harness.emit).not.toHaveBeenCalled()
   })
 
   it("refreshes models, emits the update event and serves the new catalog", async () => {

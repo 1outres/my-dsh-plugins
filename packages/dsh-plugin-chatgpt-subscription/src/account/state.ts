@@ -1,6 +1,7 @@
 import type { CredentialKey, CredentialRecord } from "@deepseek-ai/dsh-credentials"
 import { type Grant, REFRESH_MARGIN_MS, type Registration, type TokenSet } from "../contract"
 import { ACCOUNT_KEY, InvalidGrantRecordError, parseGrantRecord } from "../credentials/grant"
+import type { RevocationInput, RevocationOptions, RevocationResult } from "../oauth/revocation"
 import { TokenRequestError } from "../oauth/token"
 
 export interface AccountCredentialPort {
@@ -15,6 +16,7 @@ export interface AccountCredentialPort {
 export interface AccountStorePort {
   saveRegistration(registration: Registration): Promise<void>
   setExpired(expired: boolean): Promise<void>
+  setRevocationUnconfirmed(unconfirmed: boolean): Promise<void>
 }
 
 export interface AccountStatePorts {
@@ -27,6 +29,7 @@ export interface AccountStatePorts {
     clientId: string
     signal: AbortSignal
   }) => Promise<TokenSet>
+  readonly revoke: (input: RevocationInput, options: RevocationOptions) => Promise<RevocationResult>
 }
 
 export type GrantRead =
@@ -96,15 +99,15 @@ export class AccountState {
   }
 
   beginSignIn(): void {
-    this.bumpEpoch(false)
+    this.bumpEpoch()
   }
 
   cancelSignIn(): void {
-    this.bumpEpoch(false)
+    this.bumpEpoch()
   }
 
   async stop(): Promise<void> {
-    this.bumpEpoch(false)
+    this.bumpEpoch()
     await this.chain
   }
 
@@ -186,10 +189,18 @@ export class AccountState {
         }
         return "saved"
       }
+      let previous: Grant | undefined
       let committed = false
       try {
-        await this.ports.credentials.modifyRecord(ACCOUNT_KEY, async () => {
+        await this.ports.credentials.modifyRecord(ACCOUNT_KEY, async (current) => {
           if (this.epochValue !== input.epoch) return undefined
+          if (current !== undefined) {
+            try {
+              previous = parseGrantRecord(current)
+            } catch {
+              previous = undefined
+            }
+          }
           committed = true
           return { kind: "grant", payload: input.grant }
         })
@@ -197,7 +208,7 @@ export class AccountState {
         return "storage-failed"
       }
       if (!committed) return "stale"
-      if (this.epochValue === input.epoch) this.bumpEpoch(false)
+      if (this.epochValue === input.epoch) this.bumpEpoch()
       this.storageFailure = false
       try {
         await this.ports.store.saveRegistration(input.registration)
@@ -205,13 +216,23 @@ export class AccountState {
       try {
         await this.ports.store.setExpired(false)
       } catch {}
+      let revocationUnconfirmed = false
+      if (
+        previous !== undefined &&
+        !(previous.subject === input.grant.subject && previous.clientId === input.grant.clientId)
+      ) {
+        revocationUnconfirmed = !(await this.revokeGrant(previous, async () => true))
+      }
+      try {
+        await this.ports.store.setRevocationUnconfirmed(revocationUnconfirmed)
+      } catch {}
       return "saved"
     })
   }
 
   async signOut(): Promise<void> {
     this.signOutValue += 1
-    this.bumpEpoch(true)
+    this.bumpEpoch()
     await this.enqueue(async () => {
       let record: CredentialRecord | undefined
       try {
@@ -228,19 +249,24 @@ export class AccountState {
           grant = undefined
         }
       }
+      let failure: unknown
       if (grant !== undefined) {
         try {
           await this.ports.store.saveRegistration(registrationOf(grant))
         } catch (error) {
-          this.storageFailure = true
-          throw error
+          failure = error
         }
       }
-      let failure: unknown
+      let revocationUnconfirmed = false
+      if (grant !== undefined) {
+        revocationUnconfirmed = !(await this.revokeGrant(grant, async () => {
+          return (await this.storedGrantRefreshToken()) === grant.refreshToken
+        }))
+      }
       try {
         await this.ports.credentials.deleteRecord(ACCOUNT_KEY)
       } catch (error) {
-        failure = error
+        failure ??= error
       }
       try {
         await this.ports.store.setExpired(false)
@@ -251,6 +277,13 @@ export class AccountState {
         await this.ports.clearCatalog()
       } catch (error) {
         failure ??= error
+      }
+      if (grant !== undefined && revocationUnconfirmed) {
+        try {
+          await this.ports.store.setRevocationUnconfirmed(true)
+        } catch (error) {
+          failure ??= error
+        }
       }
       if (failure !== undefined) {
         this.storageFailure = true
@@ -294,11 +327,23 @@ export class AccountState {
       return "done"
     }
     if (grant === undefined || grant.refreshToken !== refreshToken) return "done"
+    let failed = false
     try {
       await this.ports.store.saveRegistration(registrationOf(grant))
+    } catch {
+      failed = true
+    }
+    try {
       await this.ports.credentials.deleteRecord(ACCOUNT_KEY)
+    } catch {
+      failed = true
+    }
+    try {
       await this.ports.store.setExpired(true)
     } catch {
+      failed = true
+    }
+    if (failed) {
       this.storageFailure = true
       return "storage-failed"
     }
@@ -306,14 +351,32 @@ export class AccountState {
     return "done"
   }
 
-  private bumpEpoch(abortRefresh: boolean): void {
+  private async storedGrantRefreshToken(): Promise<string | undefined> {
+    try {
+      const record = await this.ports.credentials.readRecord(ACCOUNT_KEY)
+      if (record === undefined) return undefined
+      return parseGrantRecord(record)?.refreshToken
+    } catch {
+      return undefined
+    }
+  }
+
+  private async revokeGrant(grant: Grant, stillStored: () => Promise<boolean>): Promise<boolean> {
+    try {
+      const result = await this.ports.revoke(
+        { refreshToken: grant.refreshToken, clientId: grant.clientId },
+        { stillStored },
+      )
+      return result === "confirmed"
+    } catch {
+      return false
+    }
+  }
+
+  private bumpEpoch(): void {
     this.epochValue += 1
     this.requestController.abort()
     this.requestController = new AbortController()
-    if (abortRefresh) {
-      this.refreshController.abort()
-      this.refreshController = new AbortController()
-    }
   }
 
   private enqueue<T>(job: () => Promise<T>): Promise<T> {

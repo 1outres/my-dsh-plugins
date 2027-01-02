@@ -4,6 +4,7 @@ import {
   MODELS_ERROR_KEYS,
   SIGN_IN_ERROR_KEYS,
   STATE_KEYS,
+  SUBSCRIPTION_NOTICE_KEYS,
 } from "../../src/client/config"
 import { en, ja, zh } from "../../src/client/i18n"
 import {
@@ -206,5 +207,18 @@ describe("ChatGPT subscription dictionaries", () => {
       "ローカルでコールバックを受け取れません。サインインページを開き、コールバック URL を下に貼り付けてください。",
     )
     expect(JSON.stringify(ja)).not.toContain("サインイン試行")
+  })
+
+  it("maps the revocation notice to its text in every language", () => {
+    expect(SUBSCRIPTION_NOTICE_KEYS["revocation-unconfirmed"]).toBe("noticeRevocationUnconfirmed")
+    expect(en.noticeRevocationUnconfirmed).toBe(
+      "Remote sign-out was not confirmed. Disconnect the app in ChatGPT Settings.",
+    )
+    expect(ja.noticeRevocationUnconfirmed).toBe(
+      "リモートでのサインアウトを確認できませんでした。ChatGPT の設定でアプリを切断してください。",
+    )
+    expect(zh.noticeRevocationUnconfirmed).toBe(
+      "未能确认远程退出登录。请在 ChatGPT 设置中断开此应用。",
+    )
   })
 })

@@ -6,6 +6,11 @@ import { subscriptionFetch } from "./sse-errors"
 
 const MAX_OUTPUT_TOKENS = 128_000
 
+export interface FastModeAccess {
+  readonly enabled: (sessionId: string) => boolean
+  readonly supports: (modelId: string) => boolean
+}
+
 export function stripTemperature<T extends object>(options: T | undefined): T | undefined {
   if (options === undefined) return undefined
   const { temperature: _temperature, ...rest } = options as T & { temperature?: unknown }
@@ -15,6 +20,32 @@ export function stripTemperature<T extends object>(options: T | undefined): T | 
 function withSubscriptionFetch<T extends StreamOptions>(options: T | undefined): T {
   const baseFetch = options?.fetch ?? globalThis.fetch
   return { ...(options ?? {}), fetch: subscriptionFetch(baseFetch) } as T
+}
+
+function withFastMode<T extends StreamOptions>(
+  modelId: string,
+  options: T,
+  fastMode: FastModeAccess | undefined,
+): T {
+  const sessionId = options.sessionId
+  if (
+    fastMode === undefined ||
+    sessionId === undefined ||
+    !fastMode.enabled(sessionId) ||
+    !fastMode.supports(modelId)
+  ) {
+    return options
+  }
+  const previous = options.onPayload
+  return {
+    ...options,
+    onPayload: async (payload, model) => {
+      const next = previous === undefined ? payload : await previous(payload, model)
+      const resolved = next === undefined ? payload : next
+      if (typeof resolved !== "object" || resolved === null) return resolved
+      return { ...resolved, service_tier: "priority" }
+    },
+  } as T
 }
 
 export function createPiModels(models: readonly StoredModel[]): Model<"openai-responses">[] {
@@ -46,6 +77,7 @@ export function createPiModels(models: readonly StoredModel[]): Model<"openai-re
 export function createPiProvider(
   models: readonly Model<"openai-responses">[],
   api: ProviderStreams = openAIResponsesApi(),
+  fastMode?: FastModeAccess,
 ): Provider {
   return {
     id: PROVIDER_ID,
@@ -58,8 +90,16 @@ export function createPiProvider(
     },
     getModels: () => models,
     stream: (model, context, options) =>
-      api.stream(model, context, withSubscriptionFetch(stripTemperature(options))),
+      api.stream(
+        model,
+        context,
+        withFastMode(model.id, withSubscriptionFetch(stripTemperature(options)), fastMode),
+      ),
     streamSimple: (model, context, options) =>
-      api.streamSimple(model, context, withSubscriptionFetch(stripTemperature(options))),
+      api.streamSimple(
+        model,
+        context,
+        withFastMode(model.id, withSubscriptionFetch(stripTemperature(options)), fastMode),
+      ),
   }
 }

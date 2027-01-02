@@ -1,4 +1,10 @@
+import { PROVIDER_ID } from "../contract"
 import { FAST_MODE_PACKAGE, FAST_MODE_SERVICE } from "../fast-mode/contract"
+import {
+  FAST_MODE_REGISTRY_SERVICE,
+  isFastModeRegistry,
+  isFastModeRemote,
+} from "./fast-mode-registry"
 
 export const inject = ["remote"]
 
@@ -36,10 +42,26 @@ interface RemoteService {
   $mount(contribution: unknown): Promise<() => Promise<void>>
 }
 
+interface ClientScope {
+  get(name: string): unknown
+  effect(effect: () => (() => void) | undefined, label?: string): void
+}
+
 export interface ClientContext {
   remote: RemoteService
+  inject(deps: string[], callback: (scope: ClientScope) => void): void
 }
 
 export async function apply(ctx: ClientContext): Promise<void> {
   await ctx.remote.$mount(CONTRIBUTION)
+  ctx.inject(["remote:claudeSubscriptionFastMode", FAST_MODE_REGISTRY_SERVICE], (scope) => {
+    const remote = scope.get("remote:claudeSubscriptionFastMode")
+    if (!isFastModeRemote(remote)) return
+    const registry = scope.get(FAST_MODE_REGISTRY_SERVICE)
+    if (!isFastModeRegistry(registry)) return
+    scope.effect(
+      () => registry.register({ provider: PROVIDER_ID, remote }),
+      "claude-subscription: fast mode registry",
+    )
+  })
 }

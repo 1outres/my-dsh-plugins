@@ -97,6 +97,7 @@ interface Harness {
   setInvalidGrant(): void
   registration(): Registration | undefined
   expired(): boolean
+  revocationUnconfirmed(): boolean
 }
 
 function makeFlow(
@@ -112,6 +113,7 @@ function makeFlow(
   let now = NOW
   let registration = options.registration
   let expired = false
+  let revocationUnconfirmed = false
   const initial: Record<string, CredentialRecord> = {}
   if (options.grant !== undefined) initial[ACCOUNT_KEY] = grantRecord(options.grant)
   if (options.invalidGrant === true) initial[ACCOUNT_KEY] = { kind: "api-key", key: "secret" }
@@ -130,10 +132,14 @@ function makeFlow(
         if (options.beforeSetExpired !== undefined) await options.beforeSetExpired()
         expired = value
       }),
+      setRevocationUnconfirmed: vi.fn(async (value: boolean) => {
+        revocationUnconfirmed = value
+      }),
     },
     clearCatalog: vi.fn(async () => {}),
     now: () => now,
     refresh,
+    revoke: vi.fn(async () => "confirmed" as const),
   })
   const callbacks: ((url: string) => Promise<boolean> | boolean)[] = []
   const handles: (LoopbackHandle & { close: ReturnType<typeof vi.fn> })[] = []
@@ -196,6 +202,7 @@ function makeFlow(
     },
     registration: () => registration,
     expired: () => expired,
+    revocationUnconfirmed: () => revocationUnconfirmed,
   }
 }
 

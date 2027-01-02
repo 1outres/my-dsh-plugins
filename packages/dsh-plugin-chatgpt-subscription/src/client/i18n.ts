@@ -51,6 +51,9 @@ export const en: Record<string, string> = {
   errorStoredSignInInvalid: "The saved ChatGPT sign-in is invalid. Sign in again or sign out.",
   errorModelsRefreshFailed: "The model list could not be refreshed. The last list is still shown.",
   errorTransport: "The Host did not answer.",
+  noticeRevocationUnconfirmed:
+    "Remote sign-out was not confirmed. Disconnect the app in ChatGPT Settings.",
+  openChatgptSettings: "Open ChatGPT Settings",
 }
 
 export const ja: Record<string, string> = {
@@ -111,6 +114,9 @@ export const ja: Record<string, string> = {
     "保存された ChatGPT のサインインが無効です。もう一度サインインするか、サインアウトしてください。",
   errorModelsRefreshFailed: "モデル一覧を更新できませんでした。前の一覧を表示しています。",
   errorTransport: "ホストから応答がありません。",
+  noticeRevocationUnconfirmed:
+    "リモートでのサインアウトを確認できませんでした。ChatGPT の設定でアプリを切断してください。",
+  openChatgptSettings: "ChatGPT の設定を開く",
 }
 
 export const zh: Record<string, string> = {
@@ -165,4 +171,6 @@ export const zh: Record<string, string> = {
   errorStoredSignInInvalid: "保存的 ChatGPT 登录无效。请重新登录或退出登录。",
   errorModelsRefreshFailed: "无法刷新模型列表。仍显示上一次的列表。",
   errorTransport: "主机没有响应。",
+  noticeRevocationUnconfirmed: "未能确认远程退出登录。请在 ChatGPT 设置中断开此应用。",
+  openChatgptSettings: "打开 ChatGPT 设置",
 }

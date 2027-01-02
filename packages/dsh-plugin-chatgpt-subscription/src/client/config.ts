@@ -2,6 +2,7 @@ import type {
   HiddenModelReason,
   ModelsErrorCode,
   SignInErrorCode,
+  SubscriptionNotice,
   SubscriptionState,
 } from "../contract"
 
@@ -37,6 +38,10 @@ export const SIGN_IN_ERROR_KEYS: Record<SignInErrorCode, string> = {
 
 export const MODELS_ERROR_KEYS: Record<ModelsErrorCode, string> = {
   "models-refresh-failed": "errorModelsRefreshFailed",
+}
+
+export const SUBSCRIPTION_NOTICE_KEYS: Record<SubscriptionNotice, string> = {
+  "revocation-unconfirmed": "noticeRevocationUnconfirmed",
 }
 
 export const HIDDEN_REASON_KEYS: Record<HiddenModelReason, string> = {

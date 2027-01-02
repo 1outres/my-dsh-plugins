@@ -1,6 +1,4 @@
-import type { ModelRef, Observable, RemoteResult } from "./types"
-
-export const FAST_MODE_PROVIDER = "claude-subscription"
+import type { RemoteResult } from "./types"
 
 export interface FastModeStatus {
   supported: boolean
@@ -10,38 +8,6 @@ export interface FastModeStatus {
 export interface FastModeRemote {
   status(sessionId: string, model: string): Promise<RemoteResult<FastModeStatus>>
   setEnabled(sessionId: string, enabled: boolean): Promise<RemoteResult<boolean>>
-}
-
-export interface FastModeStore extends Observable<FastModeRemote | null> {
-  connect(remote: FastModeRemote): () => void
-}
-
-export function createFastModeStore(): FastModeStore {
-  let mounted: FastModeRemote | null = null
-  const listeners = new Set<() => void>()
-  const publish = (next: FastModeRemote | null) => {
-    mounted = next
-    for (const listener of [...listeners]) listener()
-  }
-  return {
-    getSnapshot: () => mounted,
-    subscribe(listener) {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
-    connect(remote) {
-      publish(remote)
-      return () => {
-        if (mounted === remote) publish(null)
-      }
-    },
-  }
-}
-
-export function fastModeModel(selection: ModelRef | null): string | null {
-  return selection !== null && selection.provider === FAST_MODE_PROVIDER ? selection.model : null
 }
 
 export function isFastModeRemote(value: unknown): value is FastModeRemote {
